@@ -57,7 +57,11 @@ class WeatherWU {
         } catch (error) {
             this.logger.error('Error ejecutando WeatherWU:', error.message);
             this.state = MODULE_STATES.ERROR;
-            await this.speakError('Error obteniendo datos de la estacion meteorologica');
+            if (error.message === 'STATION_OFFLINE') {
+                await this.speakError('La estacion meteorologica se encuentra fuera de linea');
+            } else {
+                await this.speakError('Error obteniendo datos de la estacion meteorologica');
+            }
         } finally {
             this.state = MODULE_STATES.IDLE;
         }
@@ -84,6 +88,11 @@ class WeatherWU {
             this.logger.debug(`Consultando estacion ${this.config.stationId}...`);
             const response = await axios.get(this.config.apiUrl, { params, timeout: 10000 });
 
+            // HTTP 204 = estación offline (sin contenido)
+            if (response.status === 204 || !response.data) {
+                throw new Error('STATION_OFFLINE');
+            }
+
             const observation = response.data?.observations?.[0];
             if (!observation) {
                 throw new Error('Sin datos de observacion disponibles');
@@ -97,6 +106,10 @@ class WeatherWU {
 
             return observation;
         } catch (error) {
+            if (error.message === 'STATION_OFFLINE') {
+                this.logger.warn(`Estacion ${this.config.stationId} offline`);
+                throw new Error('STATION_OFFLINE');
+            }
             this.logger.error('Error consultando API Weather Underground:', error.message);
             throw new Error('No se pudo obtener datos de la estacion meteorologica');
         }
