@@ -34,9 +34,9 @@ class WeatherAlerts extends EventEmitter {
             // Departamentos: Capital, Godoy Cruz, Guaymallén, Las Heras, Luján de Cuyo, Maipú
             mendozaRegion: {
                 bounds: {
-                    north: -32.60,   // Las Heras norte
+                    north: -32.50,   // Villavicencio / Uspallata norte
                     south: -33.35,   // Luján de Cuyo sur
-                    west: -69.15,    // Precordillera oeste
+                    west: -70.10,    // Alta Montaña (Las Cuevas / Cristo Redentor)
                     east: -68.35     // Maipú/Guaymallén este
                 },
                 center: { lat: -32.89, lon: -68.83 },
@@ -45,7 +45,6 @@ class WeatherAlerts extends EventEmitter {
             
             // Timers
             checkInterval: 87 * 60 * 1000,      // 1h 27min (evita múltiples colisiones)
-            repeatInterval: 120 * 60 * 1000,    // 2 horas exactas (evita colisión con baliza horaria)
             weatherUpdateInterval: 17 * 60 * 1000, // 17 minutos (evita solapamiento exacto con APRS)
             
             // TTS
@@ -61,7 +60,6 @@ class WeatherAlerts extends EventEmitter {
         this.lastAnnouncedAlerts = new Set();
         this.lastCheck = null;
         this.checkTimer = null;
-        this.repeatTimer = null;
         this.weatherUpdateTimer = null;
         
         // Cache
@@ -133,7 +131,6 @@ class WeatherAlerts extends EventEmitter {
     clearAllTimers() {
         const timers = [
             { name: 'checkTimer', timer: this.checkTimer },
-            { name: 'repeatTimer', timer: this.repeatTimer },
             { name: 'weatherUpdateTimer', timer: this.weatherUpdateTimer }
         ];
         
@@ -185,7 +182,6 @@ class WeatherAlerts extends EventEmitter {
                 this.logger.info(`${newAlerts.length} nueva(s) alerta(s) para Mendoza`);
                 await this.announceNewAlerts(newAlerts);
                 await this.updateAPRSComment();
-                this.scheduleRepeatAnnouncements();
             }
             
             // Limpiar alertas expiradas
@@ -624,322 +620,98 @@ class WeatherAlerts extends EventEmitter {
                 });
             }
 
-            // Anunciar clima actual y pronóstico después de las alertas
-            if (this.weatherModule) {
-                try {
-                    this.logger.info('Anunciando clima actual y pronóstico después de alertas...');
-                    await delay(1500);
-
-                    // 1. Clima actual
-                    await this.weatherModule.execute('*4');
-
-                    // 2. Pronóstico del día
-                    await delay(1500);
-                    this.logger.info('Anunciando pronóstico del día...');
-                    await this.weatherModule.speakForecast24h();
-
-                    await delay(2000);
-                    this.logger.debug('Anuncio de clima y pronóstico completado, canal libre');
-
-                } catch (error) {
-                    this.logger.warn('Error anunciando clima/pronóstico después de alertas:', error.message);
-                }
-            } else {
-                this.logger.debug('Módulo de clima no disponible, saltando anuncio');
-            }
-
         } catch (error) {
             this.logger.error('Error anunciando alertas:', error.message);
         }
     }
     
     /**
-     * Construir mensaje de alerta para TTS mejorado con área, horarios e instrucciones
+     * Construir mensaje de alerta conciso para TTS
+     * Formato: "Atención, alerta meteorológica. <fenómeno> en <zona>, vigente hasta las HH:MM."
      */
     buildAlertMessage(alerts) {
-        const currentTime = new Date().toLocaleTimeString('es-AR', { 
-            timeZone: 'America/Argentina/Mendoza',
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false // Formato 24h para mejor TTS
-        });
-        
         if (alerts.length === 1) {
             const alert = alerts[0];
-            
-            // Limpiar y mejorar el contenido de la alerta
-            const cleanTitle = this.cleanAlertText(alert.title);
-            const cleanDescription = this.cleanAlertText(alert.description);
-            
-            // Extraer nivel de severidad
-            const severity = alert.severity ? this.translateSeverity(alert.severity) : '';
-            const severityText = severity ? ` Nivel: ${severity}.` : '';
-            
-            // Identificar área afectada desde polígonos
-            const affectedArea = alert.polygons ? 
+            const phenomenon = this.extractPhenomenon(alert);
+            const area = alert.polygons ?
                 this.identifyMendozaAreas(alert.polygons) : 'Mendoza';
-            
-            // Procesar horarios de validez
-            const timeInfo = this.buildTimeInfo(alert.onset, alert.expires);
-            
-            // Construir mensaje estructurado
-            let message = `Atención. Nueva alerta meteorológica.${severityText} ${cleanTitle} para ${affectedArea}.`;
-            
-            // Agregar horarios de validez
+            const timeInfo = this.buildShortTimeInfo(alert.expires);
+
+            let message = `Atención, alerta meteorológica. ${phenomenon} en ${area}`;
             if (timeInfo) {
-                message += ` ${timeInfo}.`;
+                message += `, ${timeInfo}`;
             }
-            
-            // Agregar descripción mejorada (sin repetir el área)
-            if (cleanDescription) {
-                const improvedDescription = this.improveDescription(cleanDescription, cleanTitle);
-                if (improvedDescription && improvedDescription.length < 300) {
-                    message += ` ${improvedDescription}.`;
-                }
-            }
-            
-            // Agregar instrucciones de seguridad resumidas
-            if (alert.instructions) {
-                const safetyTips = this.extractSafetyTips(alert.instructions, cleanTitle);
-                if (safetyTips) {
-                    message += ` Medidas de seguridad: ${safetyTips}.`;
-                }
-            }
-            
-            // Agregar timestamp y fuente
-            message += ` Información emitida a las ${currentTime}, fuente Servicio Meteorológico Nacional.`;
-            
+            message += '.';
             return message;
-            
+
         } else {
-            // Para múltiples alertas, dar detalles específicos de cada una
-            let message = 'Atención. Nuevas alertas meteorológicas para Mendoza. ';
-            
-            // Si son pocas alertas (2-3), mencionar cada una de forma concisa
-            if (alerts.length <= 3) {
-                const alertDetails = [];
-                
-                alerts.forEach((alert) => {
-                    const cleanTitle = this.cleanAlertText(alert.title);
-                    const affectedArea = alert.polygons ? 
-                        this.identifyMendozaAreas(alert.polygons) : 'Mendoza';
-                    
-                    // Construir cada alerta de forma completa y clara
-                    let alertDetail = `${cleanTitle} para ${affectedArea}`;
-                    
-                    // Agregar horarios de forma separada para mejor flujo
-                    const timeInfo = this.buildTimeInfo(alert.onset, alert.expires);
-                    if (timeInfo) {
-                        alertDetail += `. ${timeInfo}`;
-                    }
-                    
-                    alertDetails.push(alertDetail);
-                });
-                
-                // Unir con pauses adecuadas entre alertas completas
-                message += alertDetails.join('. ') + '.';
-                
-                // Omitir medidas de seguridad para múltiples alertas (evitar timeout)
-                
-            } else {
-                // Para muchas alertas (4+), usar resumen por categorías
-                const alertTypes = new Map();
-                const affectedAreas = new Set();
-                
-                alerts.forEach(alert => {
-                    const cleanTitle = this.cleanAlertText(alert.title);
-                    const type = this.categorizeAlert(cleanTitle);
-                    alertTypes.set(type, (alertTypes.get(type) || 0) + 1);
-                    
-                    if (alert.polygons) {
-                        const area = this.identifyMendozaAreas(alert.polygons);
-                        affectedAreas.add(area);
-                    }
-                });
-                
-                message += `Total: ${alerts.length} alertas. `;
-                
-                // Enumerar tipos
-                const typesList = Array.from(alertTypes.entries())
-                    .map(([type, count]) => count > 1 ? `${count} de ${type}` : type)
-                    .join(', ');
-                
-                message += `Tipos: ${typesList}. `;
-                
-                // Enumerar áreas afectadas
-                if (affectedAreas.size > 0) {
-                    const areasList = Array.from(affectedAreas).slice(0, 3).join(', ');
-                    const moreAreas = affectedAreas.size > 3 ? ' y otras zonas' : '';
-                    message += `Áreas: ${areasList}${moreAreas}. `;
-                }
-            }
-            
-            message += ` Información emitida a las ${currentTime}, fuente Servicio Meteorológico Nacional.`;
-            
+            let message = `Atención, ${alerts.length} alertas meteorológicas. `;
+            const parts = alerts.map(alert => {
+                const phenomenon = this.extractPhenomenon(alert);
+                const area = alert.polygons ?
+                    this.identifyMendozaAreas(alert.polygons) : 'Mendoza';
+                return `${phenomenon} en ${area}`;
+            });
+            message += parts.join('. ') + '.';
             return message;
         }
     }
-    
+
     /**
-     * Construir información de horarios de validez optimizada para TTS
+     * Extraer fenómeno conciso de una alerta
+     * Convierte títulos largos del SMN en frases cortas: "Viento fuerte", "Posible granizo", etc.
      */
-    buildTimeInfo(onset, expires) {
+    extractPhenomenon(alert) {
+        const title = (alert.event || alert.title || '').toLowerCase();
+
+        if (title.includes('granizo')) return 'Posible caída de granizo';
+        if (title.includes('zonda')) return 'Viento Zonda';
+        if (title.includes('viento') || title.includes('ráfaga')) return 'Viento fuerte';
+        if (title.includes('tormenta') && title.includes('eléctrica')) return 'Tormentas eléctricas';
+        if (title.includes('tormenta')) return 'Tormentas fuertes';
+        if (title.includes('lluvia') || title.includes('precipitación')) return 'Lluvias intensas';
+        if (title.includes('nevada') || title.includes('nieve')) return 'Nevada';
+        if (title.includes('niebla') || title.includes('visibilidad')) return 'Baja visibilidad';
+        if (title.includes('calor') || title.includes('temperatura alta')) return 'Ola de calor';
+        if (title.includes('frío') || title.includes('helada')) return 'Heladas';
+        if (title.includes('aluvión') || title.includes('crecida')) return 'Riesgo de aluvión';
+
+        // Fallback: usar el título limpio pero acortado
+        const clean = this.cleanAlertText(alert.title || 'Alerta meteorológica');
+        return clean.length > 40 ? clean.substring(0, 40) : clean;
+    }
+
+    /**
+     * Información de vigencia corta para TTS
+     */
+    buildShortTimeInfo(expires) {
+        if (!expires) return null;
         try {
-            let timeInfo = '';
+            const expiresDate = new Date(expires);
+            if (isNaN(expiresDate.getTime())) return null;
+
             const now = new Date();
-            
-            if (onset) {
-                const onsetDate = new Date(onset);
-                // Formato 24h sin "horas"
-                const onsetTime = onsetDate.toLocaleTimeString('es-AR', {
-                    timeZone: 'America/Argentina/Mendoza',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    hour12: false // Formato 24h
-                });
-                
-                if (onsetDate > now) {
-                    const today = now.toDateString() === onsetDate.toDateString();
-                    if (today) {
-                        timeInfo = `vigente desde las ${onsetTime}`;
-                    } else {
-                        // Usar día específico en lugar de "mañana"
-                        const dayName = onsetDate.toLocaleDateString('es-AR', {
-                            timeZone: 'America/Argentina/Mendoza',
-                            weekday: 'long'
-                        });
-                        const dayNumber = onsetDate.getDate();
-                        timeInfo = `vigente desde ${dayName} ${dayNumber}, a las ${onsetTime}`;
-                    }
-                } else {
-                    timeInfo = 'ya vigente';
-                }
+            const today = now.toDateString() === expiresDate.toDateString();
+            const time = expiresDate.toLocaleTimeString('es-AR', {
+                timeZone: 'America/Argentina/Mendoza',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false
+            });
+
+            if (today) {
+                return `vigente hasta las ${time}`;
             }
-            
-            if (expires) {
-                const expiresDate = new Date(expires);
-                // Formato 24h sin "horas"
-                const expiresTime = expiresDate.toLocaleTimeString('es-AR', {
-                    timeZone: 'America/Argentina/Mendoza',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    hour12: false // Formato 24h
-                });
-                
-                const today = now.toDateString() === expiresDate.toDateString();
-                let expiresText;
-                if (today) {
-                    expiresText = `hasta las ${expiresTime}`;
-                } else {
-                    // Usar día específico en lugar de "mañana"
-                    const dayName = expiresDate.toLocaleDateString('es-AR', {
-                        timeZone: 'America/Argentina/Mendoza',
-                        weekday: 'long'
-                    });
-                    const dayNumber = expiresDate.getDate();
-                    expiresText = `hasta ${dayName} ${dayNumber}, a las ${expiresTime}`;
-                }
-                
-                timeInfo = timeInfo ? `${timeInfo}, ${expiresText}` : `vigente ${expiresText}`;
-            }
-            
-            return timeInfo;
-            
-        } catch (error) {
-            this.logger.debug('Error construyendo información de horarios:', error.message);
+            const dayName = expiresDate.toLocaleDateString('es-AR', {
+                timeZone: 'America/Argentina/Mendoza',
+                weekday: 'long'
+            });
+            return `vigente hasta ${dayName} ${time}`;
+        } catch {
             return null;
         }
     }
     
-    /**
-     * Mejorar descripción eliminando redundancias
-     */
-    improveDescription(description, title) {
-        if (!description) return '';
-        
-        let improved = description;
-        
-        // Remover frases redundantes comunes
-        improved = improved.replace(/^El área (será|podrá ser) afectada? por /i, '');
-        improved = improved.replace(/^Se esperan? /i, '');
-        improved = improved.replace(/^La zona (será|podrá ser) afectada? por /i, '');
-        
-        // Si comienza igual que el título, remover esa parte
-        const titleWords = title.toLowerCase().split(' ');
-        const descWords = improved.toLowerCase().split(' ');
-        
-        if (descWords[0] === titleWords[0] && titleWords.length > 1) {
-            const wordsToRemove = titleWords.filter(word => 
-                descWords.slice(0, 3).includes(word) && word.length > 3
-            ).length;
-            
-            if (wordsToRemove >= 1) {
-                improved = improved.split(' ').slice(wordsToRemove).join(' ');
-            }
-        }
-        
-        // Capitalizar primera letra
-        improved = improved.charAt(0).toUpperCase() + improved.slice(1);
-        
-        return improved.trim();
-    }
-    
-    /**
-     * Extraer tips de seguridad más importantes (resumidos para TTS)
-     */
-    extractSafetyTips(instructions, alertType) {
-        if (!instructions || typeof instructions !== 'string') return null;
-        
-        const tips = [];
-        const lines = instructions.split('\n').map(line => line.trim()).filter(Boolean);
-        
-        // Extraer tips más relevantes según tipo de alerta
-        const isWindAlert = alertType.toLowerCase().includes('viento') || 
-                           alertType.toLowerCase().includes('zonda');
-        const isRainAlert = alertType.toLowerCase().includes('lluvia');
-        
-        for (const line of lines.slice(0, 5)) { // Máximo 5 líneas
-            const cleanLine = line.replace(/^\d+[-.)\s]*/, '').trim();
-            
-            if (cleanLine.length < 10) continue;
-            
-            // Priorizar tips según tipo de alerta
-            if (isWindAlert) {
-                if (cleanLine.includes('asegur') || cleanLine.includes('elementos') ||
-                    cleanLine.includes('árboles') || cleanLine.includes('vehículo')) {
-                    tips.push(this.simplifySafetyTip(cleanLine));
-                }
-            } else if (isRainAlert) {
-                if (cleanLine.includes('no manejes') || cleanLine.includes('no circules') ||
-                    cleanLine.includes('evitá') || cleanLine.includes('refugiáte')) {
-                    tips.push(this.simplifySafetyTip(cleanLine));
-                }
-            } else {
-                // Tips generales
-                if (cleanLine.includes('emergencia') || cleanLine.includes('segur') ||
-                    cleanLine.includes('evitá') || cleanLine.includes('mantenete')) {
-                    tips.push(this.simplifySafetyTip(cleanLine));
-                }
-            }
-            
-            if (tips.length >= 2) break; // Máximo 2 tips para TTS
-        }
-        
-        return tips.length > 0 ? tips.join(', ') : null;
-    }
-    
-    /**
-     * Simplificar tip de seguridad para TTS
-     */
-    simplifySafetyTip(tip) {
-        return tip
-            .replace(/Asegurá/g, 'Asegurar')
-            .replace(/Mantenete/g, 'Mantenerse')
-            .replace(/No estaciones/g, 'No estacionar')
-            .replace(/comunicate/g, 'comunicarse')
-            .substring(0, 80) // Limitar longitud
-            .trim();
-    }
     
     /**
      * Limpiar texto de alerta para TTS optimizado para pronunciación
@@ -1235,24 +1007,6 @@ class WeatherAlerts extends EventEmitter {
     }
     
     /**
-     * Programar repeticiones de anuncios
-     */
-    scheduleRepeatAnnouncements() {
-        if (this.repeatTimer) {
-            clearTimeout(this.repeatTimer);
-        }
-        
-        this.repeatTimer = setTimeout(async () => {
-            const activeAlerts = Array.from(this.activeAlerts.values());
-            if (activeAlerts.length > 0) {
-                this.logger.info('Repitiendo anuncios de alertas activas');
-                await this.announceNewAlerts(activeAlerts);
-                this.scheduleRepeatAnnouncements();
-            }
-        }, this.config.repeatInterval);
-    }
-    
-    /**
      * Programar actualizaciones periódicas del clima en APRS
      */
     scheduleWeatherUpdates() {
@@ -1295,15 +1049,8 @@ class WeatherAlerts extends EventEmitter {
 
             this.logger.info(`Limpiadas ${expiredAlerts.length} alertas expiradas`);
 
-            // Si no quedan alertas activas, limpiar timer de repetición y actualizar OLED
+            // Si no quedan alertas activas, notificar al OLED
             if (this.activeAlerts.size === 0) {
-                if (this.repeatTimer) {
-                    clearTimeout(this.repeatTimer);
-                    this.repeatTimer = null;
-                    this.logger.info('Timer de repetición detenido: no hay alertas activas');
-                }
-
-                // Notificar al OLED que no hay alertas
                 this.emit('alerts_cleared', { alertCount: 0 });
             }
 
@@ -1338,28 +1085,10 @@ class WeatherAlerts extends EventEmitter {
             if (this.activeAlerts.size === 0) {
                 await this.audioManager.playTone(600, 200, 0.6);
                 await delay(200);
-                
-                const currentTime = new Date().toLocaleTimeString('es-AR', { 
-                    timeZone: 'America/Argentina/Mendoza',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                });
-                
-                const lastCheckTime = this.lastCheck ? 
-                    new Date(this.lastCheck).toLocaleTimeString('es-AR', {
-                        timeZone: 'America/Argentina/Mendoza', 
-                        hour: '2-digit',
-                        minute: '2-digit'
-                    }) : 'desconocida';
-                
-                const message = `Estado de alertas meteorológicas para Mendoza. ` +
-                    `No hay alertas activas en este momento. ` +
-                    `Última verificación: ${lastCheckTime}. ` +
-                    `Hora actual: ${currentTime}. ` +
-                    `Use comando *0 para forzar verificación inmediata.`;
-                    
+
+                const message = 'No hay alertas meteorológicas activas para Mendoza.';
                 const cleanMessage = sanitizeTextForTTS(message);
-                
+
                 if (this.voiceManager) {
                     const audioFile = await this.voiceManager.generateLongSpeech(cleanMessage);
                     await this.voiceManager.playAudio(audioFile);
@@ -1367,8 +1096,20 @@ class WeatherAlerts extends EventEmitter {
                     await this.audioManager.speak(cleanMessage, { voice: 'es+f3' });
                 }
             } else {
+                // Resumen de alertas activas (sin re-anunciar como nuevas)
                 const alerts = Array.from(this.activeAlerts.values());
-                await this.announceNewAlerts(alerts);
+                const message = this.buildAlertMessage(alerts);
+                const cleanMessage = sanitizeTextForTTS(message);
+
+                await this.audioManager.playTone(800, 300, 0.8);
+                await delay(200);
+
+                if (this.voiceManager) {
+                    const audioFile = await this.voiceManager.generateLongSpeech(cleanMessage);
+                    await this.voiceManager.playAudio(audioFile);
+                } else {
+                    await this.audioManager.speak(cleanMessage, { voice: 'es+f3' });
+                }
             }
             
         } catch (error) {
