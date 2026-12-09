@@ -346,7 +346,7 @@ class WeatherVoice {
             temperature: Math.round(current.temperature_2m),
             feels_like: Math.round(current.apparent_temperature),
             humidity: current.relative_humidity_2m,
-            wind_speed: Math.round(current.wind_speed_10m * 3.6), // km/h
+            wind_speed: Math.round(current.wind_speed_10m), // Open-Meteo ya devuelve km/h
             wind_direction: current.wind_direction_10m,
             weather_description: this.getWeatherDescription(current.weather_code),
             timestamp: current.time
