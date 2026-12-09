@@ -369,7 +369,7 @@ TXTAIL ${proto.txtail}
                     resolve(false);
                 });
                 
-                socket.connect(port, 'localhost');
+                socket.connect(port, process.env.DIREWOLF_HOST || 'localhost');
             });
         };
 

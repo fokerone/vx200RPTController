@@ -65,7 +65,7 @@ class ConfigurationService {
             'rogerBeep.delay': 100,
             
             // ===== BALIZA =====
-            'baliza.enabled': true,
+            'baliza.enabled': false,
             'baliza.interval': 60, // minutos
             'baliza.tone.frequency': 1000,
             'baliza.tone.shortDuration': 100,
@@ -97,6 +97,9 @@ class ConfigurationService {
             'aprs.direwolf.kissPort': 8001,
             'aprs.direwolf.agwPort': 8000,
             
+            // ===== WEATHER ALERTS =====
+            'weatherAlerts.enabled': false,
+
             // ===== SISTEMA =====
             'system.logLevel': 'info',
             'system.port': 3000,
@@ -147,7 +150,25 @@ class ConfigurationService {
             'APRS_ENABLED': { key: 'aprs.enabled', type: 'boolean' },
             'APRS_CALLSIGN': 'aprs.callsign',
             'APRS_BEACON_INTERVAL': { key: 'aprs.beacon.interval', type: 'number' },
-            
+            'DIREWOLF_HOST': 'aprs.direwolf.host',
+            'DIREWOLF_KISS_PORT': { key: 'aprs.direwolf.kissPort', type: 'number' },
+            'DIREWOLF_AGW_PORT': { key: 'aprs.direwolf.agwPort', type: 'number' },
+
+            // AUTO-UPDATER
+            'AUTO_UPDATE_ENABLED': { key: 'autoUpdater.enabled', type: 'boolean' },
+            'AUTO_UPDATE_GITHUB_OWNER': 'autoUpdater.github.owner',
+            'AUTO_UPDATE_GITHUB_REPO': 'autoUpdater.github.repo',
+
+            // OLED
+            'OLED_I2C_ADDRESS': 'oled.i2cAddress',
+            'OLED_I2C_BUS': { key: 'oled.i2cBus', type: 'number' },
+            'OPERATOR_CALLSIGN': 'system.operatorCallsign',
+
+            // WEATHER
+            'WEATHER_ALERTS_ENABLED': { key: 'weatherAlerts.enabled', type: 'boolean' },
+            'WEATHER_WU_API_KEY': 'weatherWU.apiKey',
+            'WEATHER_WU_STATION_ID': 'weatherWU.stationId',
+
             // SISTEMA
             'LOG_LEVEL': 'system.logLevel',
             'PORT': { key: 'system.port', type: 'number' }

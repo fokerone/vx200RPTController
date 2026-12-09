@@ -11,9 +11,14 @@ class Baliza extends EventEmitter {
         this.logger = createLogger('[Baliza]');
         this.state = MODULE_STATES.IDLE;
         
+        // Leer enabled desde env o config (default: false - canal silencioso)
+        const balizaEnabled = process.env.BALIZA_ENABLED !== undefined
+            ? process.env.BALIZA_ENABLED === 'true'
+            : false;
+
         this.config = {
-            enabled: true,
-            interval: 60, // minutos (1 hora)
+            enabled: balizaEnabled,
+            interval: parseInt(process.env.BALIZA_INTERVAL) || 60, // minutos (1 hora)
             tone: {
                 frequency: 1000, // Hz estándar para señales horarias (BBC pips)
                 shortDuration: 100,   // ms - duración tonos cortos

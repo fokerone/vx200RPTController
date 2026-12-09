@@ -40,6 +40,7 @@ class AudioManager extends EventEmitter {
         this.dtmfTimeout = null;
         this.recordingRetries = 0;
         this.maxRetries = 3;
+        this.recordingRetryTimer = null;
         
         // Cola de audio con prioridades
         this.audioQueue = [];
@@ -225,7 +226,8 @@ class AudioManager extends EventEmitter {
         const retryDelay = DELAYS.VERY_LONG * this.recordingRetries; // Backoff exponencial
         this.logger.warn(`Reintentando grabación en ${retryDelay}ms (intento ${this.recordingRetries}/${this.maxRetries})`);
         
-        setTimeout(() => {
+        this.recordingRetryTimer = setTimeout(() => {
+            this.recordingRetryTimer = null;
             if (!this.isRecording && this.state !== MODULE_STATES.ERROR) {
                 this.startRecording();
             }
@@ -289,7 +291,12 @@ class AudioManager extends EventEmitter {
         }
 
         this.dtmfBuffer += dtmf;
-        
+
+        // Limitar buffer a 20 caracteres para evitar crecimiento indefinido
+        if (this.dtmfBuffer.length > 20) {
+            this.dtmfBuffer = this.dtmfBuffer.slice(-20);
+        }
+
         // Limpiar timeout anterior
         if (this.dtmfTimeout) {
             clearTimeout(this.dtmfTimeout);
@@ -544,9 +551,16 @@ class AudioManager extends EventEmitter {
                 priority: 'normal'
             };
             
+            // Limitar cola a 100 elementos para evitar OOM
+            if (this.audioQueue.length >= 100) {
+                this.logger.warn('Cola de audio llena (100), descartando elemento más antiguo');
+                const dropped = this.audioQueue.shift();
+                if (dropped.reject) {dropped.reject(new Error('Audio queue full'));}
+            }
+
             this.audioQueue.push(audioTask);
             this.logger.debug(`Tono encolado: ${frequency}Hz, ${duration}ms, vol: ${Math.round(validatedVolume * 100)}%`);
-            
+
             this.processAudioQueue();
         });
     }
@@ -2021,6 +2035,12 @@ class AudioManager extends EventEmitter {
             clearTimeout(this.dtmfTimeout);
             this.dtmfTimeout = null;
             this.logger.debug('Timeout DTMF limpiado');
+        }
+
+        if (this.recordingRetryTimer) {
+            clearTimeout(this.recordingRetryTimer);
+            this.recordingRetryTimer = null;
+            this.logger.debug('Timer de reintento de grabación limpiado');
         }
         
         if (this.channelActivity.activityTimer) {

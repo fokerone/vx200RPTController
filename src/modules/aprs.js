@@ -154,9 +154,18 @@ class APRS extends EventEmitter {
 
             // Crear conexión TCP directa al puerto KISS
             this.kissSocket = new net.Socket();
-            this.kissSocket.setTimeout(0); // Sin timeout
+            // Timeout de conexión para evitar hang en startup
+            this.kissSocket.setTimeout(10000);
+
+            this.kissSocket.on('timeout', () => {
+                this.logger.warn('Timeout conectando a Direwolf KISS TNC (10s)');
+                this.kissSocket.destroy();
+                this.tncConnection = false;
+            });
 
             this.kissSocket.on('connect', () => {
+                // Desactivar timeout después de conectar exitosamente
+                this.kissSocket.setTimeout(0);
                 this.logger.info('Conectado a Direwolf KISS TNC (TCP directo)');
                 this.tncConnection = true;
                 this.reconnectAttempts = 0; // Reset contador de reconexiones
@@ -195,8 +204,9 @@ class APRS extends EventEmitter {
                 // No emitir tnc_disconnected aquí, se emite en 'close'
             });
 
-            // Conectar al puerto KISS
-            this.kissSocket.connect(this.config.direwolf.kissPort, 'localhost');
+            // Conectar al puerto KISS (host configurable vía env)
+            const kissHost = process.env.DIREWOLF_HOST || 'localhost';
+            this.kissSocket.connect(this.config.direwolf.kissPort, kissHost);
 
             this.logger.info('Socket KISS TCP configurado para puerto', this.config.direwolf.kissPort);
 
@@ -936,9 +946,12 @@ class APRS extends EventEmitter {
                     this.logger.info(`Actualización APRS: ${position.callsign} @ ${position.lat.toFixed(4)}, ${position.lon.toFixed(4)} - ${position.distance}km`);
                 }
                 
+                // Aplicar límites de memoria después de agregar posiciones
+                this.enforceMemoryLimits();
+
                 // Guardar a archivo
                 await this.savePositionToLog(position);
-                
+
                 // Emitir evento para panel web
                 this.emit('position_received', position);
                 
@@ -1397,7 +1410,8 @@ class APRS extends EventEmitter {
                     reject(new Error('Timeout conectando a KISS TNC'));
                 });
                 
-                socket.connect(this.config.direwolf.kissPort, 'localhost', () => {
+                const kissHost = process.env.DIREWOLF_HOST || 'localhost';
+                socket.connect(this.config.direwolf.kissPort, kissHost, () => {
                     // Crear frame KISS básico
                     // Formato: <FEND><CMD><DATA><FEND>
                     const FEND = 0xC0;
@@ -1611,12 +1625,19 @@ class APRS extends EventEmitter {
             
             // El endpoint KISS se conecta automáticamente
             this.isRunning = true;
-            
+
             // Iniciar beacon automático si está habilitado
             if (this.config.beacon.enabled) {
                 await this.startBeaconTimer();
+            } else {
+                // Modo listen-only: solo monitorear logs (sin beacon)
+                this.startLogMonitoring();
+                this.logger.info('APRS en modo solo escucha (beacon deshabilitado)');
             }
-            
+
+            // Iniciar keepalive para detectar conexiones zombie
+            this.startKeepalive();
+
             // Iniciar limpieza automática de posiciones
             this.scheduleCleanup();
             
@@ -1669,6 +1690,11 @@ class APRS extends EventEmitter {
             if (this.cleanupTimer) {
                 clearInterval(this.cleanupTimer);
                 this.cleanupTimer = null;
+            }
+
+            if (this.keepaliveTimer) {
+                clearInterval(this.keepaliveTimer);
+                this.keepaliveTimer = null;
             }
 
             this.tncConnection = false;
@@ -1881,6 +1907,31 @@ class APRS extends EventEmitter {
         if (totalRemoved > 0) {
             this.logger.debug(`Memoria APRS: ${totalRemoved} posiciones/estaciones eliminadas para mantener límites`);
         }
+    }
+
+    /**
+     * Keepalive para detectar conexiones zombie del TNC
+     */
+    startKeepalive() {
+        if (this.keepaliveTimer) {
+            clearInterval(this.keepaliveTimer);
+        }
+
+        // Verificar conexión cada 5 minutos
+        this.keepaliveTimer = setInterval(() => {
+            if (this.kissSocket && !this.kissSocket.destroyed && this.tncConnection) {
+                // Intentar escribir un byte nulo para verificar conexión
+                try {
+                    this.kissSocket.write(Buffer.alloc(0));
+                } catch (error) {
+                    this.logger.warn('Keepalive falló, conexión TNC perdida');
+                    this.tncConnection = false;
+                    if (this.isRunning) {
+                        this.scheduleReconnect();
+                    }
+                }
+            }
+        }, 5 * 60 * 1000);
     }
 
     /**

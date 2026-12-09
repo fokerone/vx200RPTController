@@ -26,7 +26,7 @@ class OLEDDisplay {
 
         // Datos para mostrar
         this.systemData = {
-            callsign: 'FOKER', // Callsign del operador del repetidor
+            callsign: process.env.OPERATOR_CALLSIGN || process.env.CALLSIGN || 'VX200',
             ip: this.getLocalIP(),
             uptime: 0,
             temperature: 0,
@@ -90,11 +90,25 @@ class OLEDDisplay {
             const opts = {
                 width: 128,
                 height: 64,
-                address: 0x3C,
-                bus: 1 // I2C bus 1
+                address: parseInt(process.env.OLED_I2C_ADDRESS) || 0x3C,
+                bus: parseInt(process.env.OLED_I2C_BUS) || 1
             };
 
-            const i2cBus = i2c.openSync(opts.bus);
+            // Timeout para evitar hang si I2C no responde
+            const i2cBus = await new Promise((resolve, reject) => {
+                const timeout = setTimeout(() => {
+                    reject(new Error('I2C bus timeout (5s) - display no disponible'));
+                }, 5000);
+                try {
+                    const bus = i2c.openSync(opts.bus);
+                    clearTimeout(timeout);
+                    resolve(bus);
+                } catch (err) {
+                    clearTimeout(timeout);
+                    reject(err);
+                }
+            });
+
             this.display = new oled(i2cBus, opts);
 
             // Inicializar display
@@ -145,8 +159,8 @@ class OLEDDisplay {
             this.display.setCursor(line2X, 25);
             this.display.writeString(font, 2, line2, 1, true, 0);
 
-            // Línea 3: "BY LU5MCD" - Normal (tamaño 1)
-            const line3 = 'BY LU5MCD';
+            // Línea 3: "BY <callsign>" - Normal (tamaño 1)
+            const line3 = `BY ${this.systemData.callsign}`;
             const line3Width = line3.length * 6; // Tamaño 1 = 6px por char
             const line3X = Math.floor((128 - line3Width) / 2);
             this.display.setCursor(line3X, 48);

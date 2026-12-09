@@ -13,8 +13,8 @@ class WeatherWU {
 
         this.config = {
             enabled: true,
-            stationId: 'ILASHE13',
-            apiKey: '6532d6454b8aa370768e63d6ba5a832e',
+            stationId: process.env.WEATHER_WU_STATION_ID || 'ILASHE13',
+            apiKey: process.env.WEATHER_WU_API_KEY || '',
             cacheDuration: 600000, // 10 minutos en ms
             apiUrl: 'https://api.weather.com/v2/pws/observations/current'
         };
@@ -37,6 +37,12 @@ class WeatherWU {
 
         if (!this.config.enabled) {
             this.logger.warn('Modulo deshabilitado');
+            return;
+        }
+
+        if (!this.config.apiKey) {
+            this.logger.warn('API key de Weather Underground no configurada (WEATHER_WU_API_KEY)');
+            await this.speakError('Estacion meteorologica no configurada');
             return;
         }
 

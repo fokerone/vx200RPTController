@@ -25,7 +25,7 @@ class WeatherAlerts extends EventEmitter {
         this.state = MODULE_STATES.IDLE;
         
         this.config = {
-            enabled: true,
+            enabled: process.env.WEATHER_ALERTS_ENABLED === 'true' ? true : false,
             // Feeds SMN Argentina
             mainFeedUrl: 'https://ssl.smn.gob.ar/CAP/AR.php',
             shortTermFeedUrl: 'https://ssl.smn.gob.ar/feeds/avisocorto_GeoRSS.xml',

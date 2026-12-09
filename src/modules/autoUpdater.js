@@ -34,15 +34,15 @@ class AutoUpdater extends EventEmitter {
             channel: process.env.AUTO_UPDATE_CHANNEL || 'stable', // stable, beta, all
 
             github: {
-                owner: 'fokerone', // Cambiar por tu usuario
-                repo: 'vx200RPTController',
+                owner: process.env.AUTO_UPDATE_GITHUB_OWNER || 'fokerone',
+                repo: process.env.AUTO_UPDATE_GITHUB_REPO || 'vx200RPTController',
                 apiUrl: 'https://api.github.com'
             },
 
             paths: {
                 root: path.join(__dirname, '../..'),
-                backup: '/tmp/vx200_backup',
-                download: '/tmp/vx200_update',
+                backup: path.join(require('os').tmpdir(), 'vx200_backup'),
+                download: path.join(require('os').tmpdir(), 'vx200_update'),
                 package: path.join(__dirname, '../../package.json')
             }
         };
@@ -553,7 +553,7 @@ class AutoUpdater extends EventEmitter {
 
             if (downloadedFile.endsWith('.tar.gz')) {
                 // Extraer y mover archivos del subdirectorio vx200RPTController
-                const tmpExtract = '/tmp/vx200_extract';
+                const tmpExtract = path.join(require('os').tmpdir(), 'vx200_extract');
                 await execAsync(`rm -rf ${tmpExtract} && mkdir -p ${tmpExtract}`);
 
                 await execAsync(`tar -xzf ${downloadedFile} -C ${tmpExtract}`);
