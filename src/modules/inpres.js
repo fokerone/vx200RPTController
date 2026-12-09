@@ -2,8 +2,6 @@ const EventEmitter = require('events');
 const axios = require('axios');
 const cheerio = require('cheerio');
 const fs = require('fs');
-const path = require('path');
-const { spawn } = require('child_process');
 const { delay, sanitizeTextForTTS } = require('../utils');
 const { createLogger } = require('../logging/Logger');
 const { MODULE_STATES } = require('../constants');
@@ -80,6 +78,7 @@ class InpresSismic extends EventEmitter {
         this.todaySeisms = []; // Sismos del día actual
         this.lastCheck = null;
         this.checkTimer = null;
+        this.isChecking = false; // Lock para evitar ejecuciones concurrentes
         
         // Cache
         this.cache = {
@@ -186,6 +185,20 @@ class InpresSismic extends EventEmitter {
      * Verificar sismos desde INPRES XML con manejo de errores mejorado
      */
     async checkSeisms() {
+        if (this.isChecking) {
+            this.logger.debug('Verificacion ya en progreso, omitiendo');
+            return this.cache.data;
+        }
+
+        this.isChecking = true;
+        try {
+            return await this._doCheckSeisms();
+        } finally {
+            this.isChecking = false;
+        }
+    }
+
+    async _doCheckSeisms() {
         const maxRetries = 3;
         const retryDelay = 2000;
         let lastError = null;
@@ -253,7 +266,7 @@ class InpresSismic extends EventEmitter {
                 }
 
                 if (attempt < maxRetries) {
-                    await this.delay(retryDelay * attempt);
+                    await delay(retryDelay * attempt);
                 }
             }
         }
@@ -271,13 +284,6 @@ class InpresSismic extends EventEmitter {
         }
 
         throw new Error(`INPRES no disponible después de ${maxRetries} intentos: ${lastError.message}`);
-    }
-    
-    /**
-     * Función auxiliar para delay
-     */
-    async delay(ms) {
-        return new Promise(resolve => setTimeout(resolve, ms));
     }
     
     /**
@@ -308,10 +314,11 @@ class InpresSismic extends EventEmitter {
                     if (isNaN(mag) || !id) return;
 
                     // Mapear color_link hex a colores del sistema
+                    const colorNorm = colorCode.toLowerCase().replace('#', '');
                     let color = 'azul';
-                    if (colorCode === '000' || colorCode === '#000' || colorCode === '000000') {
+                    if (colorNorm === '000' || colorNorm === '000000') {
                         color = 'negro';
-                    } else if (colorCode === 'f00' || colorCode === '#f00' || colorCode === 'ff0000' || colorCode === 'F00') {
+                    } else if (colorNorm === 'f00' || colorNorm === 'ff0000') {
                         color = 'rojo';
                     }
 
@@ -430,11 +437,10 @@ class InpresSismic extends EventEmitter {
      * Procesar sismos nuevos y determinar si anunciar
      */
     async processNewSeisms(seisms) {
-        const today = new Date().toDateString();
-        this.todaySeisms = seisms.filter(s => {
-            const seismDate = new Date(s.date).toDateString();
-            return seismDate === today;
-        });
+        // Formato INPRES: DD/MM (sin año)
+        const now = new Date();
+        const todayStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}`;
+        this.todaySeisms = seisms.filter(s => s.date === todayStr);
         
         for (const seism of seisms) {
             if (!this.detectedSeisms.has(seism.id)) {
@@ -465,9 +471,9 @@ class InpresSismic extends EventEmitter {
             
             // Tono de alerta sísmica
             await this.audioManager.playTone(600, 300, 0.8);
-            await this.delay(200);
+            await delay(200);
             await this.audioManager.playTone(800, 300, 0.8);
-            await this.delay(500);
+            await delay(500);
             
             // Construir mensaje TTS mejorado
             const magnitude = seism.magnitude.toFixed(1);
@@ -520,7 +526,7 @@ class InpresSismic extends EventEmitter {
     async waitForFreeChannel(timeout = 30000) {
         if (!this.audioManager || typeof this.audioManager.isSafeToTransmit !== 'function') {
             this.logger.debug('isSafeToTransmit no disponible, usando delay simple');
-            await this.delay(1000);
+            await delay(1000);
             return;
         }
         
@@ -599,7 +605,7 @@ class InpresSismic extends EventEmitter {
     async speakWithHybridVoice(text, options = {}) {
         try {
             // Generar audio con sistema híbrido (Google TTS -> espeak fallback)
-            const audioFile = await this.voiceManager.generateSpeech(text, options);
+            const audioFile = await this.voiceManager.generateLongSpeech(text, options);
             
             // Reproducir usando HybridVoiceManager (con lógica simplex)
             await this.voiceManager.playAudio(audioFile);
@@ -628,34 +634,6 @@ class InpresSismic extends EventEmitter {
     }
 
     /**
-     * Reproducir archivo de audio usando paplay
-     */
-    async playAudioFile(audioFile) {
-        return new Promise((resolve, reject) => {
-            if (!fs.existsSync(audioFile)) {
-                reject(new Error('Archivo de audio no existe'));
-                return;
-            }
-
-            this.logger.debug(`Reproduciendo archivo: ${path.basename(audioFile)}`);
-            
-            const paplay = spawn('paplay', [audioFile]);
-            
-            paplay.on('close', (code) => {
-                if (code === 0) {
-                    resolve();
-                } else {
-                    reject(new Error(`paplay falló con código: ${code}`));
-                }
-            });
-            
-            paplay.on('error', (error) => {
-                reject(new Error(`Error ejecutando paplay: ${error.message}`));
-            });
-        });
-    }
-
-    /**
      * Función auxiliar para TTS
      */
     async speak(message) {
@@ -669,7 +647,7 @@ class InpresSismic extends EventEmitter {
     getTodaySeisms() {
         return this.todaySeisms.map(seism => ({
             ...seism,
-            zone: this.getZoneName(seism.latitude, seism.longitude)
+            zone: this.determineZone(seism.latitude, seism.longitude)
         }));
     }
 

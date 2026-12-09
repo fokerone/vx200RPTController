@@ -546,9 +546,14 @@ class AutoUpdater extends EventEmitter {
         try {
             const rootPath = this.config.paths.root;
 
+            // Detener animación de descarga antes de iniciar instalación
+            if (this.display && typeof this.display.stopUpdateAnimation === 'function') {
+                this.display.stopUpdateAnimation();
+            }
+
             // Paso 1: Extrayendo archivos
-            if (this.display && typeof this.display.showUpdateAnimation === 'function') {
-                this.display.showUpdateAnimation('Instalando', 'Extrayendo...');
+            if (this.display && typeof this.display.startUpdateAnimation === 'function') {
+                this.display.startUpdateAnimation('Instalando', 'Extrayendo...');
             }
 
             if (downloadedFile.endsWith('.tar.gz')) {
@@ -558,8 +563,11 @@ class AutoUpdater extends EventEmitter {
 
                 await execAsync(`tar -xzf ${downloadedFile} -C ${tmpExtract}`);
 
-                if (this.display && typeof this.display.showUpdateAnimation === 'function') {
-                    this.display.showUpdateAnimation('Instalando', 'Copiando archivos...');
+                if (this.display && typeof this.display.stopUpdateAnimation === 'function') {
+                    this.display.stopUpdateAnimation();
+                }
+                if (this.display && typeof this.display.startUpdateAnimation === 'function') {
+                    this.display.startUpdateAnimation('Instalando', 'Copiando...');
                 }
 
                 await execAsync(`cp -rf ${tmpExtract}/vx200RPTController/* ${rootPath}/`);
@@ -570,20 +578,21 @@ class AutoUpdater extends EventEmitter {
 
             // Paso 2: Instalando dependencias
             this.logger.info('Instalando dependencias...');
-            if (this.display && typeof this.display.showUpdateAnimation === 'function') {
-                this.display.showUpdateAnimation('Instalando', 'Dependencies npm...');
+            if (this.display && typeof this.display.stopUpdateAnimation === 'function') {
+                this.display.stopUpdateAnimation();
+            }
+            if (this.display && typeof this.display.startUpdateAnimation === 'function') {
+                this.display.startUpdateAnimation('npm install', release.tag_name);
             }
 
             await execAsync(`cd ${rootPath} && npm install --production`, {
                 timeout: 300000 // 5 minutos
             });
 
-            // Paso 3: Finalizando
-            if (this.display && typeof this.display.showUpdateAnimation === 'function') {
-                this.display.showUpdateAnimation('Instalando', 'Completo!');
+            // Paso 3: Detener animación
+            if (this.display && typeof this.display.stopUpdateAnimation === 'function') {
+                this.display.stopUpdateAnimation();
             }
-
-            await new Promise(resolve => setTimeout(resolve, 1000));
 
             this.logger.info('Instalación completada');
 

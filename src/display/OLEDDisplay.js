@@ -884,9 +884,15 @@ class OLEDDisplay {
                 this.display.writeString(font, 1, line, 1, true, 0);
             }
 
-            // Reanudar rotación después del delay
-            setTimeout(() => {
-                this.startScreenRotation();
+            // Reanudar rotación después del delay (solo si no hay update en progreso)
+            if (this.messageResumeTimer) {
+                clearTimeout(this.messageResumeTimer);
+            }
+            this.messageResumeTimer = setTimeout(() => {
+                this.messageResumeTimer = null;
+                if (!this.updateInProgress) {
+                    this.startScreenRotation();
+                }
             }, duration);
 
         } catch (error) {
@@ -1069,6 +1075,14 @@ class OLEDDisplay {
             clearInterval(this.screenTimer);
             this.screenTimer = null;
         }
+
+        if (this.messageResumeTimer) {
+            clearTimeout(this.messageResumeTimer);
+            this.messageResumeTimer = null;
+        }
+
+        // Detener animación de update si está corriendo
+        this.stopUpdateAnimation();
 
         // Detener animación TX si está corriendo
         this.stopTXAnimation();
