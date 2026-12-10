@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VX200 Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: #1a1a2e;
+            color: #e0e0e0;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            min-height: 100vh;
+        }
+        .navbar {
+            background: linear-gradient(135deg, #16213e 0%, #0f3460 100%);
+            border-bottom: 2px solid #0f3460;
+        }
+        .navbar-brand { font-weight: 700; color: #53d8fb !important; }
+        .nav-link { color: #adb5bd !important; }
+        .nav-link:hover, .nav-link.active { color: #53d8fb !important; }
+
+        .header-card {
+            background: linear-gradient(135deg, #16213e 0%, #1a1a40 100%);
+            border: 1px solid #2a2a4a;
+            border-radius: 12px;
+            padding: 20px;
+        }
+        .header-card .callsign { font-size: 1.8rem; font-weight: 700; color: #53d8fb; }
+        .header-card .version { color: #8892b0; }
+        .header-card .uptime { color: #64ffda; font-size: 0.95rem; }
+
+        .health-dot {
+            width: 14px; height: 14px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 6px;
+            animation: pulse 2s infinite;
+        }
+        .health-dot.ok { background: #64ffda; box-shadow: 0 0 8px #64ffda; }
+        .health-dot.warn { background: #ffd93d; box-shadow: 0 0 8px #ffd93d; }
+        .health-dot.error { background: #ff6b6b; box-shadow: 0 0 8px #ff6b6b; }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+        .stat-card {
+            background: #16213e;
+            border: 1px solid #2a2a4a;
+            border-radius: 10px;
+            padding: 16px;
+            height: 100%;
+            transition: border-color 0.2s;
+        }
+        .stat-card:hover { border-color: #53d8fb; }
+        .stat-card .card-title {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #8892b0;
+            margin-bottom: 8px;
+        }
+        .stat-card .card-icon {
+            font-size: 1.2rem;
+            color: #53d8fb;
+            margin-right: 8px;
+        }
+        .stat-card .card-value {
+            font-size: 1.3rem;
+            font-weight: 600;
+            color: #e0e0e0;
+        }
+        .stat-card .card-detail {
+            font-size: 0.8rem;
+            color: #6c757d;
+            margin-top: 4px;
+        }
+
+        .module-card {
+            background: #16213e;
+            border: 1px solid #2a2a4a;
+            border-radius: 10px;
+            padding: 14px;
+            height: 100%;
+            border-left: 4px solid #6c757d;
+        }
+        .module-card.state-active { border-left-color: #64ffda; }
+        .module-card.state-idle { border-left-color: #6c757d; }
+        .module-card.state-error { border-left-color: #ff6b6b; }
+        .module-card.state-disabled { border-left-color: #ffd93d; }
+
+        .module-card .module-name {
+            font-weight: 600;
+            font-size: 0.95rem;
+            color: #e0e0e0;
+        }
+        .module-card .module-detail {
+            font-size: 0.78rem;
+            color: #8892b0;
+            margin-top: 6px;
+        }
+        .module-card .module-detail span { color: #adb5bd; }
+
+        .badge-state {
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 3px 8px;
+        }
+
+        .log-panel {
+            background: #0d1117;
+            border: 1px solid #2a2a4a;
+            border-radius: 10px;
+            padding: 12px;
+            max-height: 350px;
+            overflow-y: auto;
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 0.72rem;
+            line-height: 1.5;
+        }
+        .log-panel .log-line { white-space: pre-wrap; word-break: break-all; }
+        .log-panel .log-info { color: #58a6ff; }
+        .log-panel .log-warn { color: #d29922; }
+        .log-panel .log-error { color: #f85149; }
+        .log-panel .log-debug { color: #6e7681; }
+
+        .progress-thin { height: 6px; background: #2a2a4a; border-radius: 3px; }
+        .progress-thin .progress-bar { border-radius: 3px; }
+
+        .refresh-info {
+            font-size: 0.75rem;
+            color: #6c757d;
+        }
+
+        .section-title {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: #53d8fb;
+            margin-bottom: 12px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid #2a2a4a;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-sm navbar-dark mb-3">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/dashboard">
+                <i class="fas fa-broadcast-tower me-2"></i>VX200
+            </a>
+            <div class="navbar-nav ms-auto">
+                <a class="nav-link active" href="/dashboard"><i class="fas fa-tachometer-alt me-1"></i>Dashboard</a>
+                <a class="nav-link" href="/"><i class="fas fa-map-marked-alt me-1"></i>Mapa APRS</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid px-3">
+        <!-- Header -->
+        <div class="header-card mb-3 d-flex justify-content-between align-items-center flex-wrap">
+            <div>
+                <span class="health-dot ok" id="healthDot"></span>
+                <span class="callsign" id="callsign">---</span>
+                <span class="version ms-2" id="version">v---</span>
+            </div>
+            <div class="text-end">
+                <div class="uptime" id="uptime"><i class="fas fa-clock me-1"></i>---</div>
+                <div class="refresh-info">Auto-refresh 10s | <span id="lastUpdate">---</span></div>
+            </div>
+        </div>
+
+        <!-- System Stats -->
+        <div class="section-title"><i class="fas fa-microchip me-2"></i>Sistema</div>
+        <div class="row g-2 mb-3">
+            <div class="col-6 col-md-3">
+                <div class="stat-card">
+                    <div class="card-title"><i class="fas fa-thermometer-half card-icon"></i>CPU Temp</div>
+                    <div class="card-value" id="cpuTemp">--</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="stat-card">
+                    <div class="card-title"><i class="fas fa-memory card-icon"></i>RAM</div>
+                    <div class="card-value" id="ramUsed">--</div>
+                    <div class="progress progress-thin mt-2"><div class="progress-bar bg-info" id="ramBar" style="width:0%"></div></div>
+                    <div class="card-detail" id="ramDetail">--</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="stat-card">
+                    <div class="card-title"><i class="fas fa-cog card-icon"></i>Node Heap</div>
+                    <div class="card-value" id="heapUsed">--</div>
+                    <div class="card-detail" id="heapDetail">--</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="stat-card">
+                    <div class="card-title"><i class="fas fa-tachometer-alt card-icon"></i>Load Avg</div>
+                    <div class="card-value" id="loadAvg">--</div>
+                    <div class="card-detail" id="nodeVersion">--</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modules -->
+        <div class="section-title"><i class="fas fa-cubes me-2"></i>Modulos</div>
+        <div class="row g-2 mb-3">
+            <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-audio"></div></div>
+            <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-aprs"></div></div>
+            <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-inpres"></div></div>
+            <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-weather"></div></div>
+            <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-weatherWU"></div></div>
+            <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-weatherAlerts"></div></div>
+            <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-baliza"></div></div>
+            <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-rogerBeep"></div></div>
+            <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-autoUpdater"></div></div>
+            <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-ddns"></div></div>
+            <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-oled"></div></div>
+            <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-datetime"></div></div>
+        </div>
+
+        <!-- Alerts -->
+        <div id="alertsContainer" class="mb-3" style="display:none">
+            <div class="section-title"><i class="fas fa-exclamation-triangle me-2"></i>Alertas</div>
+            <div id="alertsList"></div>
+        </div>
+
+        <!-- Logs -->
+        <div class="section-title"><i class="fas fa-terminal me-2"></i>Log en vivo</div>
+        <div class="log-panel mb-3" id="logPanel">
+            <div class="text-muted">Cargando logs...</div>
+        </div>
+    </div>
+
+    <script>
+        let refreshTimer = null;
+
+        function formatUptime(ms) {
+            const s = Math.floor(ms / 1000);
+            const d = Math.floor(s / 86400);
+            const h = Math.floor((s % 86400) / 3600);
+            const m = Math.floor((s % 3600) / 60);
+            if (d > 0) return d + 'd ' + h + 'h ' + m + 'm';
+            if (h > 0) return h + 'h ' + m + 'm';
+            return m + 'm';
+        }
+
+        function formatBytes(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / 1048576).toFixed(1) + ' MB';
+        }
+
+        function stateBadge(state) {
+            const map = {
+                'active': ['success', 'ACTIVO'],
+                'ACTIVE': ['success', 'ACTIVO'],
+                'idle': ['secondary', 'IDLE'],
+                'IDLE': ['secondary', 'IDLE'],
+                'error': ['danger', 'ERROR'],
+                'ERROR': ['danger', 'ERROR'],
+                'disabled': ['warning', 'OFF'],
+                'DISABLED': ['warning', 'OFF'],
+                'not_initialized': ['dark', 'N/A']
+            };
+            const [cls, label] = map[state] || ['secondary', state || '?'];
+            return '<span class="badge badge-state bg-' + cls + '">' + label + '</span>';
+        }
+
+        function stateClass(state) {
+            if (!state) return 'state-idle';
+            const s = state.toLowerCase();
+            if (s === 'active') return 'state-active';
+            if (s === 'error') return 'state-error';
+            if (s === 'disabled') return 'state-disabled';
+            return 'state-idle';
+        }
+
+        function renderModule(id, icon, name, state, details) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.className = 'module-card ' + stateClass(state);
+            el.innerHTML =
+                '<div class="d-flex justify-content-between align-items-center">' +
+                    '<span class="module-name"><i class="fas fa-' + icon + ' me-2" style="color:#53d8fb"></i>' + name + '</span>' +
+                    stateBadge(state) +
+                '</div>' +
+                '<div class="module-detail">' + details + '</div>';
+        }
+
+        function updateDashboard(data) {
+            // Header
+            const sys = data.system || {};
+            document.getElementById('callsign').textContent = sys.callsign || '---';
+            document.getElementById('version').textContent = 'v' + (sys.version || '---');
+            document.getElementById('uptime').innerHTML = '<i class="fas fa-clock me-1"></i>' + formatUptime(data.uptime || 0);
+            document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString('es-AR');
+
+            // Health dot
+            const dot = document.getElementById('healthDot');
+            const hasErrors = (data.alerts || []).some(a => a.level === 'warning');
+            dot.className = 'health-dot ' + (hasErrors ? 'warn' : 'ok');
+
+            // System stats
+            const cpuTemp = sys.cpuTemp;
+            document.getElementById('cpuTemp').textContent = cpuTemp != null ? cpuTemp.toFixed(1) + '\u00b0C' : 'N/A';
+
+            const osMem = sys.osMem || {};
+            const ramPct = osMem.total ? Math.round((osMem.used / osMem.total) * 100) : 0;
+            document.getElementById('ramUsed').textContent = formatBytes(osMem.used || 0);
+            document.getElementById('ramBar').style.width = ramPct + '%';
+            document.getElementById('ramBar').className = 'progress-bar ' + (ramPct > 80 ? 'bg-danger' : ramPct > 60 ? 'bg-warning' : 'bg-info');
+            document.getElementById('ramDetail').textContent = formatBytes(osMem.free || 0) + ' libre / ' + formatBytes(osMem.total || 0);
+
+            const pMem = sys.processMem || {};
+            document.getElementById('heapUsed').textContent = formatBytes(pMem.heapUsed || 0);
+            document.getElementById('heapDetail').textContent = 'RSS ' + formatBytes(pMem.rss || 0) + ' | Heap total ' + formatBytes(pMem.heapTotal || 0);
+
+            const load = sys.loadAvg || [0, 0, 0];
+            document.getElementById('loadAvg').textContent = load.map(l => l.toFixed(2)).join(' / ');
+            document.getElementById('nodeVersion').textContent = (sys.nodeVersion || '') + ' | ' + (sys.platform || '') + '/' + (sys.arch || '');
+
+            // Audio
+            const audio = data.audio || {};
+            const ch = data.channel || {};
+            renderModule('mod-audio', 'microphone', 'Audio',
+                audio.isRecording ? 'active' : 'idle',
+                'RX: ' + (audio.isRecording ? '<span class="text-success">Grabando</span>' : '<span>Detenido</span>') +
+                ' | TX: ' + (ch.transmitting ? '<span class="text-warning">Transmitiendo</span>' : '<span>Idle</span>') +
+                '<br>Canal: ' + (ch.isActive ? '<span class="text-warning">Ocupado</span>' : '<span class="text-success">Libre</span>') +
+                ' | Cola: ' + (audio.audioQueueLength || 0) +
+                ' | DTMF: ' + (ch.dtmfEnabled ? 'On' : 'Off')
+            );
+
+            // APRS
+            const aprs = data.aprs || {};
+            const aprsStats = aprs.stats || {};
+            renderModule('mod-aprs', 'satellite-dish', 'APRS / Direwolf',
+                aprs.running ? 'active' : 'idle',
+                'TNC: ' + (aprs.tncConnected ? '<span class="text-success">Conectado</span>' : '<span class="text-danger">Desconectado</span>') +
+                '<br>Posiciones: ' + (aprsStats.positionsReceived || 0) +
+                ' | Beacons: ' + (aprsStats.beaconsSent || 0)
+            );
+
+            // INPRES
+            const inpres = data.inpres || {};
+            renderModule('mod-inpres', 'mountain', 'INPRES Sismos',
+                inpres.state || 'idle',
+                'Hoy: ' + (inpres.todaySeisms || 0) + ' sismos' +
+                ' | Total: ' + (inpres.detectedSeisms || 0) +
+                '<br>Check: ' + (inpres.lastCheck || 'Nunca') +
+                ' | Prox: ' + (inpres.nextCheck || '---')
+            );
+
+            // Weather
+            const weather = data.weather || {};
+            renderModule('mod-weather', 'cloud-sun', 'Weather (OWM)',
+                weather.state || 'idle',
+                'Ciudad: ' + (weather.defaultCity || '---') +
+                '<br>Cache: ' + (weather.cacheStatus?.current ? '<span class="text-success">OK</span>' : '<span>Expirado</span>')
+            );
+
+            // Weather WU
+            const wu = (data.modules || {}).weatherWU || {};
+            renderModule('mod-weatherWU', 'temperature-high', 'Weather WU',
+                wu.state || (wu.enabled ? 'idle' : 'disabled'),
+                'Estacion: ' + (wu.stationId || '---') +
+                '<br>Cache: ' + (wu.cacheValid ? '<span class="text-success">OK</span>' : '<span>Expirado</span>')
+            );
+
+            // Weather Alerts
+            const wa = data.weatherAlerts || {};
+            renderModule('mod-weatherAlerts', 'bolt', 'Alertas Meteo',
+                wa.state || (wa.enabled ? 'idle' : 'disabled'),
+                'Alertas activas: ' + (wa.activeAlerts || 0) +
+                '<br>Check: ' + (wa.lastCheck || 'Nunca')
+            );
+
+            // Baliza
+            const bal = data.baliza || {};
+            renderModule('mod-baliza', 'broadcast-tower', 'Baliza',
+                bal.running ? 'active' : (bal.enabled ? 'idle' : 'disabled'),
+                'Intervalo: ' + (bal.interval || '---') + 'min' +
+                ' | TX: ' + (bal.transmissionCount || 0) +
+                '<br>Ultima: ' + (bal.lastTransmission || 'Nunca')
+            );
+
+            // Roger Beep
+            const rb = data.rogerBeep || {};
+            renderModule('mod-rogerBeep', 'volume-up', 'Roger Beep',
+                rb.enabled ? 'active' : 'disabled',
+                'Tipo: ' + (rb.type || '---') +
+                ' | Vol: ' + (rb.volume || '---') +
+                ' | Dur: ' + (rb.duration || '---') + 'ms'
+            );
+
+            // AutoUpdater
+            const au = (data.modules || {}).autoUpdater || {};
+            const auCfg = au.config || {};
+            renderModule('mod-autoUpdater', 'download', 'Auto-Updater',
+                auCfg.enabled ? 'active' : 'disabled',
+                'Version: ' + (au.currentVersion || '---') +
+                '<br>Auto-install: ' + (auCfg.autoInstall ? 'Si' : 'No') +
+                ' | Check: ' + (au.lastCheck ? new Date(au.lastCheck).toLocaleTimeString('es-AR') : 'Nunca')
+            );
+
+            // DDNS
+            const ddns = (data.modules || {}).ddns || {};
+            renderModule('mod-ddns', 'globe', 'DDNS',
+                ddns.running ? 'active' : 'disabled',
+                'Dominio: ' + (ddns.domain || '---') +
+                '<br>IP: ' + (ddns.lastIP || '---')
+            );
+
+            // OLED
+            const oled = (data.modules || {}).oled || {};
+            renderModule('mod-oled', 'tv', 'OLED Display',
+                oled.state || (oled.enabled ? 'active' : 'disabled'),
+                'Estado: ' + (oled.enabled ? '<span class="text-success">Activo</span>' : '<span>Deshabilitado</span>')
+            );
+
+            // DateTime
+            const dt = data.datetime || {};
+            renderModule('mod-datetime', 'calendar-alt', 'Fecha/Hora',
+                dt.state || 'idle',
+                'Locale: ' + (dt.locale || '---') +
+                '<br>' + (dt.currentDateTime?.date || '') + ' ' + (dt.currentDateTime?.time || '')
+            );
+
+            // Alerts
+            const alerts = data.alerts || [];
+            const alertsContainer = document.getElementById('alertsContainer');
+            const alertsList = document.getElementById('alertsList');
+            if (alerts.length > 0) {
+                alertsContainer.style.display = 'block';
+                alertsList.innerHTML = alerts.map(a =>
+                    '<div class="alert alert-' + (a.level === 'warning' ? 'warning' : 'info') + ' py-1 px-3 mb-1" style="font-size:0.8rem;background:transparent;border-color:#2a2a4a">' +
+                    '<i class="fas fa-' + (a.level === 'warning' ? 'exclamation-triangle' : 'info-circle') + ' me-2"></i>' +
+                    a.message + '</div>'
+                ).join('');
+            } else {
+                alertsContainer.style.display = 'none';
+            }
+        }
+
+        function updateLogs(data) {
+            const panel = document.getElementById('logPanel');
+            const lines = data.lines || [];
+            if (lines.length === 0) {
+                panel.innerHTML = '<span class="text-muted">Sin logs disponibles</span>';
+                return;
+            }
+            panel.innerHTML = lines.map(line => {
+                let cls = '';
+                if (line.includes('[ERROR]') || line.includes('[error]')) cls = 'log-error';
+                else if (line.includes('[WARN]') || line.includes('[warn]')) cls = 'log-warn';
+                else if (line.includes('[DEBUG]') || line.includes('[debug]')) cls = 'log-debug';
+                else cls = 'log-info';
+                return '<div class="log-line ' + cls + '">' + escapeHtml(line) + '</div>';
+            }).join('');
+            panel.scrollTop = panel.scrollHeight;
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        async function fetchAll() {
+            try {
+                const [statusRes, logsRes] = await Promise.all([
+                    fetch('/api/status'),
+                    fetch('/api/logs')
+                ]);
+                const status = await statusRes.json();
+                const logs = await logsRes.json();
+                updateDashboard(status);
+                updateLogs(logs);
+            } catch (err) {
+                console.error('Error fetching data:', err);
+                document.getElementById('healthDot').className = 'health-dot error';
+            }
+        }
+
+        // Initial load
+        fetchAll();
+        refreshTimer = setInterval(fetchAll, 10000);
+    </script>
+</body>
+</html>

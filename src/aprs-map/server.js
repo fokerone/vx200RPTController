@@ -84,10 +84,16 @@ class APRSMapServer {
 
         if (url === '/' || url === '/index.html') {
             this.serveFile(res, 'map.html', 'text/html');
+        } else if (url === '/dashboard' || url === '/dashboard.html') {
+            this.serveFile(res, 'dashboard.html', 'text/html');
         } else if (url === '/api/positions') {
             this.serveAPRSData(res);
         } else if (url === '/api/repeater') {
             this.serveRepeaterData(res);
+        } else if (url === '/api/status') {
+            this.serveDashboardStatus(res);
+        } else if (url === '/api/logs') {
+            this.serveLogTail(res);
         } else if (url.startsWith('/static/')) {
             const filePath = url.substring(8); // Remove /static/
             const ext = path.extname(filePath);
@@ -197,6 +203,43 @@ class APRSMapServer {
             this.logger.error('Error serving repeater data:', error.message);
             res.writeHead(500, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ error: 'Internal server error' }));
+        }
+    }
+
+    serveDashboardStatus(res) {
+        try {
+            const data = this.controller.getDashboardStatus();
+            res.writeHead(200, {
+                'Content-Type': 'application/json',
+                'Access-Control-Allow-Origin': '*'
+            });
+            res.end(JSON.stringify(data));
+        } catch (error) {
+            this.logger.error('Error serving dashboard status:', error.message);
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Internal server error' }));
+        }
+    }
+
+    serveLogTail(res) {
+        try {
+            const logFile = path.join(__dirname, '../../logs/vx200.log');
+            let lines = [];
+
+            if (fs.existsSync(logFile)) {
+                const content = fs.readFileSync(logFile, 'utf8');
+                lines = content.split('\n').filter(l => l.trim()).slice(-30);
+            }
+
+            res.writeHead(200, {
+                'Content-Type': 'application/json',
+                'Access-Control-Allow-Origin': '*'
+            });
+            res.end(JSON.stringify({ lines }));
+        } catch (error) {
+            this.logger.error('Error serving log tail:', error.message);
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Internal server error', lines: [] }));
         }
     }
 

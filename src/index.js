@@ -1,3 +1,5 @@
+const os = require('os');
+const fs = require('fs');
 const AudioManager = require('./audio/audioManager');
 const Baliza = require('./modules/baliza');
 const DateTime = require('./modules/datetime');
@@ -991,6 +993,52 @@ class VX200Controller {
             system: detailedStatus.system,
             tempFiles: tempStats,
             alerts: this.generateSystemAlerts(tempStats, detailedStatus)
+        };
+    }
+
+    /**
+     * Estado completo del sistema para el dashboard web
+     */
+    getDashboardStatus() {
+        const health = this.getSystemHealth();
+        const mem = process.memoryUsage();
+
+        // CPU temp (Raspberry Pi)
+        let cpuTemp = null;
+        try {
+            const tempStr = fs.readFileSync('/sys/class/thermal/thermal_zone0/temp', 'utf8').trim();
+            cpuTemp = parseFloat(tempStr) / 1000;
+        } catch (e) {
+            // No disponible (no es Raspberry Pi)
+        }
+
+        return {
+            ...health,
+            system: {
+                ...health.system,
+                nodeVersion: process.version,
+                platform: process.platform,
+                arch: process.arch,
+                cpuTemp,
+                loadAvg: os.loadavg(),
+                osMem: {
+                    total: os.totalmem(),
+                    free: os.freemem(),
+                    used: os.totalmem() - os.freemem()
+                },
+                processMem: {
+                    rss: mem.rss,
+                    heapTotal: mem.heapTotal,
+                    heapUsed: mem.heapUsed,
+                    external: mem.external
+                }
+            },
+            modules: {
+                weatherWU: this.modules.weatherWU?.getStatus() || { enabled: false },
+                ddns: this.modules.ddns?.getStatus() || { running: false },
+                autoUpdater: this.modules.autoUpdater?.getStatus() || { config: { enabled: false } },
+                oled: this.display?.enabled ? { enabled: true, state: 'active' } : { enabled: false, state: 'disabled' }
+            }
         };
     }
 
