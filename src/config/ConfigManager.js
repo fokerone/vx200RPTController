@@ -302,7 +302,7 @@ class ConfigManager {
      */
     validateConfiguration() {
         // Validar puerto web
-        if (this.config.web.port < 1000 || this.config.web.port > 65535) {
+        if (this.config.web.port < 1 || this.config.web.port > 65535) {
             this.logger.warn(`Puerto web inválido: ${this.config.web.port}, usando 3000`);
             this.config.web.port = 3000;
         }
