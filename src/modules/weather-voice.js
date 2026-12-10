@@ -358,7 +358,7 @@ class WeatherVoice {
      * @param {object} weatherData 
      * @param {object} city 
      */
-    async speakCityWeather(weatherData, city) {
+    async speakCityWeather(weatherData, city, includePronostico = false) {
         // Tono de confirmación
         await this.audioManager.playTone(800, 200, 0.6);
         await delay(300);
@@ -366,10 +366,18 @@ class WeatherVoice {
         // Construir mensaje
         let mensaje = `Clima actual en ${weatherData.location}. `;
         mensaje += `Temperatura ${weatherData.temperature} grados. `;
-        mensaje += `Sensación térmica ${weatherData.feels_like} grados. `;
         mensaje += `${weatherData.weather_description}. `;
         mensaje += `Humedad ${weatherData.humidity} por ciento. `;
-        mensaje += `Viento a ${weatherData.wind_speed} kilómetros por hora.`;
+        mensaje += `Viento a ${weatherData.wind_speed} kilómetros por hora. `;
+
+        // Agregar pronóstico de Contingencias Mendoza si aplica
+        if (includePronostico) {
+            const pronostico = await this.getPronosticoContingencias();
+            if (pronostico) {
+                mensaje += `Pronóstico para hoy. ${pronostico.texto}. `;
+                mensaje += `Máxima ${pronostico.maxima} grados, mínima ${pronostico.minima} grados.`;
+            }
+        }
 
         const mensajeLimpio = sanitizeTextForTTS(mensaje);
         await this.speakWithHybridVoice(mensajeLimpio);
@@ -387,7 +395,7 @@ class WeatherVoice {
         };
 
         const weatherData = await this.getCurrentWeatherForCity(defaultCity);
-        await this.speakCityWeather(weatherData, defaultCity);
+        await this.speakCityWeather(weatherData, defaultCity, true);
     }
 
     /**
@@ -602,10 +610,65 @@ class WeatherVoice {
     }
 
     /**
+     * Obtener pronóstico del día de Contingencias Mendoza
+     * Fuente: https://agrometeo.mendoza.gov.ar/api/pronostico.php
+     */
+    async getPronosticoContingencias() {
+        const cacheKey = 'pronostico_contingencias';
+
+        if (this.isCacheValid(cacheKey)) {
+            this.logger.debug('Usando pronóstico Contingencias desde cache');
+            return this.cache.get(cacheKey).data;
+        }
+
+        try {
+            this.logger.debug('Consultando pronóstico de Contingencias Mendoza...');
+            const response = await axios.get('https://agrometeo.mendoza.gov.ar/api/pronostico.php', {
+                timeout: 10000
+            });
+
+            const forecasts = response.data;
+            if (!Array.isArray(forecasts) || forecasts.length === 0) {
+                this.logger.warn('Pronóstico Contingencias: respuesta vacía');
+                return null;
+            }
+
+            // Buscar el pronóstico de hoy
+            const today = new Date().toISOString().split('T')[0];
+            const todayForecast = forecasts.find(f => f.fecha === today) || forecasts[0];
+
+            // Limpiar texto del pronóstico
+            let texto = todayForecast.pronostico || '';
+            texto = texto.replace(/\n+/g, '. ').replace(/\.\s*\./g, '.').trim();
+
+            const result = {
+                texto,
+                maxima: todayForecast.maxima,
+                minima: todayForecast.minima,
+                fecha: todayForecast.fecha,
+                alerta: todayForecast.alerta,
+                imagen: todayForecast.imagenNombre
+            };
+
+            this.cache.set(cacheKey, {
+                data: result,
+                timestamp: Date.now()
+            });
+
+            this.logger.info(`Pronóstico Contingencias: ${todayForecast.imagenNombre}, ${todayForecast.maxima}/${todayForecast.minima}°C`);
+            return result;
+
+        } catch (error) {
+            this.logger.warn('Error obteniendo pronóstico Contingencias:', error.message);
+            return null;
+        }
+    }
+
+    /**
      * Obtener estado del módulo
      */
     getStatus() {
-        return {
+        const status = {
             enabled: this.config.enabled,
             state: this.state,
             apiConfigured: true,
@@ -615,6 +678,21 @@ class WeatherVoice {
             defaultLocation: this.config.defaultLocation.name,
             cacheSize: this.cache.size
         };
+
+        // Incluir datos cacheados del clima actual (Mendoza default)
+        const defaultKey = `current_${this.config.defaultLocation.latitude}_${this.config.defaultLocation.longitude}`;
+        const cached = this.cache.get(defaultKey);
+        if (cached) {
+            status.current = cached.data;
+        }
+
+        // Incluir pronóstico de Contingencias
+        const pronosticoCached = this.cache.get('pronostico_contingencias');
+        if (pronosticoCached) {
+            status.pronostico = pronosticoCached.data;
+        }
+
+        return status;
     }
 
     /**

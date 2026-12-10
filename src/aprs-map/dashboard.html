@@ -497,22 +497,35 @@
             const c = w.current;
             if (!c) {
                 el.innerHTML = '<div class="weather-nodata"><i class="fas fa-cloud me-2"></i>' +
-                    (w.apiConfigured ? 'Sin datos aún' : 'API no configurada') + '</div>';
+                    (w.apiConfigured ? 'Sin datos - ejecute *4' : 'API no configurada') + '</div>';
                 return;
             }
+            // Soportar tanto formato OWM (temp, description) como Open-Meteo (temperature, weather_description)
+            const temp = c.temp !== undefined ? c.temp : c.temperature;
+            const desc = c.description || c.weather_description || '';
+            const humidity = c.humidity;
+            const windSpeed = c.windSpeed !== undefined ? c.windSpeed : c.wind_speed;
+            const windDir = c.windDirText || '';
+            const provider = w.provider || 'OpenWeatherMap';
+            const location = c.city || c.location || w.defaultLocation || w.defaultCity || '';
+
             let html = '<div class="weather-header">' +
-                '<div><div class="weather-source"><i class="fas fa-cloud-sun me-2"></i>OpenWeatherMap</div>' +
-                '<div class="weather-source-sub">' + (c.city || w.defaultCity || '') + '</div></div>' +
-                stateBadge(w.cacheStatus?.current ? 'active' : 'idle') +
+                '<div><div class="weather-source"><i class="fas fa-cloud-sun me-2"></i>' + escapeHtml(provider) + '</div>' +
+                '<div class="weather-source-sub">' + escapeHtml(location) + '</div></div>' +
+                stateBadge('active') +
                 '</div>';
             html += '<div class="d-flex align-items-start gap-3">';
-            html += '<div><div class="weather-temp">' + c.temp + '<span class="unit">&deg;C</span></div>';
-            html += '<div class="weather-desc">' + (c.description || '') + '</div></div>';
+            html += '<div><div class="weather-temp">' + temp + '<span class="unit">&deg;C</span></div>';
+            html += '<div class="weather-desc">' + escapeHtml(desc) + '</div></div>';
             html += '<div class="weather-grid flex-grow-1">';
-            html += '<div class="weather-item"><i class="fas fa-tint me-1"></i>Humedad: <span>' + c.humidity + '%</span></div>';
-            html += '<div class="weather-item"><i class="fas fa-wind me-1"></i>Viento: <span>' + c.windSpeed + ' km/h ' + (c.windDirText || '') + '</span></div>';
-            html += '<div class="weather-item"><i class="fas fa-compress-arrows-alt me-1"></i>Presion: <span>' + (c.pressure || '--') + ' hPa</span></div>';
-            html += '<div class="weather-item"><i class="fas fa-eye me-1"></i>Visibilidad: <span>' + (c.visibility ? (c.visibility / 1000).toFixed(0) + ' km' : '--') + '</span></div>';
+            html += '<div class="weather-item"><i class="fas fa-tint me-1"></i>Humedad: <span>' + humidity + '%</span></div>';
+            html += '<div class="weather-item"><i class="fas fa-wind me-1"></i>Viento: <span>' + windSpeed + ' km/h ' + escapeHtml(windDir) + '</span></div>';
+            if (c.pressure) {
+                html += '<div class="weather-item"><i class="fas fa-compress-arrows-alt me-1"></i>Presion: <span>' + c.pressure + ' hPa</span></div>';
+            }
+            if (c.visibility) {
+                html += '<div class="weather-item"><i class="fas fa-eye me-1"></i>Visibilidad: <span>' + (c.visibility / 1000).toFixed(0) + ' km</span></div>';
+            }
             html += '</div></div>';
 
             // Pronóstico Contingencias
