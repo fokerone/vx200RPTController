@@ -12,6 +12,7 @@ const DirewolfManager = require('./utils/direwolfManager');
 const APRSMapServer = require('./aprs-map/server');
 const DDNSManager = require('./modules/ddns');
 const OLEDDisplay = require('./display/OLEDDisplay');
+const Parrot = require('./modules/parrot');
 const AutoUpdater = require('./modules/autoUpdater');
 const { Config } = require('./config');
 const { createLogger } = require('./logging/Logger');
@@ -160,6 +161,7 @@ class VX200Controller {
         this.modules.datetime = new DateTime(this.audio);
         this.modules.weather = new Weather(this.audio);
         this.modules.weatherWU = new WeatherWU(this.audio);
+        this.modules.parrot = new Parrot(this.audio);
 
         this.logger.info('Módulos básicos inicializados');
     }
@@ -521,6 +523,7 @@ class VX200Controller {
             '*5': { module: 'weatherWU', handler: () => this.modules.weatherWU.execute(sequence) },
             '*7': { module: 'weatherAlerts', handler: () => this.modules.weatherAlerts?.execute(sequence) },
             '*0': { module: 'weatherAlerts', handler: () => this.modules.weatherAlerts?.execute(sequence) },
+            '*8': { module: 'parrot', handler: () => this.modules.parrot.execute(sequence) },
             '*9': { module: 'baliza', handler: () => this.modules.baliza.execute(sequence) }
         };
 
@@ -751,6 +754,10 @@ class VX200Controller {
 
         if (this.modules.ddns) {
             this.modules.ddns.stop();
+        }
+
+        if (this.modules.parrot) {
+            this.modules.parrot.destroy();
         }
 
         if (this.modules.autoUpdater) {
@@ -1035,6 +1042,7 @@ class VX200Controller {
                 }
             },
             modules: {
+                parrot: this.modules.parrot?.getStatus() || { enabled: false },
                 weatherWU: this.modules.weatherWU?.getStatus() || { enabled: false },
                 ddns: this.modules.ddns?.getStatus() || { running: false },
                 autoUpdater: this.modules.autoUpdater?.getStatus() || { config: { enabled: false } },

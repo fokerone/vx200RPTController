@@ -421,6 +421,7 @@
             <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-ddns"></div></div>
             <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-oled"></div></div>
             <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-datetime"></div></div>
+            <div class="col-6 col-md-4 col-lg-3"><div class="module-card" id="mod-parrot"></div></div>
         </div>
 
         <!-- Alerts -->
@@ -786,6 +787,16 @@
                 dt.state || 'idle',
                 'Locale: ' + (dt.locale || '---') +
                 '<br>' + (dt.currentDateTime?.date || '') + ' ' + (dt.currentDateTime?.time || '')
+            );
+
+            // Parrot
+            const parrot = (data.modules || {}).parrot || {};
+            const parrotLastUse = parrot.lastUse ? new Date(parrot.lastUse).toLocaleTimeString('es-AR') : 'Nunca';
+            renderModule('mod-parrot', 'redo-alt', 'Parrot (Eco)',
+                parrot.state || (parrot.enabled ? 'idle' : 'disabled'),
+                'Duracion: ' + (parrot.recordDuration || 5) + 's' +
+                ' | Usos: ' + (parrot.useCount || 0) +
+                '<br>Ultimo: ' + parrotLastUse
             );
 
             // Alerts
