@@ -197,36 +197,31 @@ class RogerBeep {
     }
 
     /**
-     * Play MDC-1200 burst via temp WAV file
+     * Play MDC-1200 burst from pre-recorded WAV file
      */
     async playMDC1200Beep() {
-        const tempDir = path.join(__dirname, '..', '..', 'temp');
-        const tempFile = path.join(tempDir, `mdc1200_${Date.now()}.wav`);
+        const wavFile = path.join(__dirname, 'mdc1200.wav');
 
-        try {
-            // Ensure temp directory exists
-            if (!fs.existsSync(tempDir)) {
-                fs.mkdirSync(tempDir, { recursive: true });
-            }
-
-            // Generate and write WAV
-            const samples = this.generateMDC1200Samples();
-            const wavBuffer = this.createWavBuffer(samples);
-            fs.writeFileSync(tempFile, wavBuffer);
-
-            // Play using paplay (PulseAudio) or aplay (ALSA fallback)
-            await this.playWavFile(tempFile);
-
-        } finally {
-            // Clean up temp file
+        if (!fs.existsSync(wavFile)) {
+            this.logger.error('Archivo mdc1200.wav no encontrado, generando sintético');
+            // Fallback: generar sintético si falta el archivo
+            const tempDir = path.join(__dirname, '..', '..', 'temp');
+            const tempFile = path.join(tempDir, `mdc1200_${Date.now()}.wav`);
             try {
-                if (fs.existsSync(tempFile)) {
-                    fs.unlinkSync(tempFile);
+                if (!fs.existsSync(tempDir)) {
+                    fs.mkdirSync(tempDir, { recursive: true });
                 }
-            } catch (cleanupError) {
-                this.logger.warn(`Error limpiando archivo temporal: ${cleanupError.message}`);
+                const samples = this.generateMDC1200Samples();
+                const wavBuffer = this.createWavBuffer(samples);
+                fs.writeFileSync(tempFile, wavBuffer);
+                await this.playWavFile(tempFile);
+            } finally {
+                try { if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile); } catch (e) {}
             }
+            return;
         }
+
+        await this.playWavFile(wavFile);
     }
 
     /**
