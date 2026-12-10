@@ -339,16 +339,43 @@ class Weather {
      * Obtener estado del módulo
      */
     getStatus() {
-        return {
+        const status = {
             enabled: this.config.enabled,
             state: this.state,
             apiConfigured: !!this.config.apiKey,
             defaultCity: this.config.defaultCity,
             cacheStatus: {
                 current: this.isCacheValid('current'),
-                forecast: this.isCacheValid('forecast')
+                forecast: this.isCacheValid('forecast'),
+                pronostico: this.isCacheValid('pronostico')
             }
         };
+
+        // Incluir datos cacheados de clima actual
+        const cached = this.cache.current?.data;
+        if (cached) {
+            status.current = {
+                temp: Math.round(cached.main?.temp),
+                feelsLike: Math.round(cached.main?.feels_like),
+                humidity: cached.main?.humidity,
+                description: cached.weather?.[0]?.description,
+                icon: cached.weather?.[0]?.icon,
+                windSpeed: Math.round((cached.wind?.speed || 0) * 3.6),
+                windDir: cached.wind?.deg,
+                windDirText: this.getWindDirection(cached.wind?.deg),
+                pressure: cached.main?.pressure,
+                visibility: cached.visibility,
+                city: cached.name
+            };
+        }
+
+        // Incluir pronóstico de Contingencias
+        const pronostico = this.cache.pronostico?.data;
+        if (pronostico) {
+            status.pronostico = pronostico;
+        }
+
+        return status;
     }
 
     /**

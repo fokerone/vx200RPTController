@@ -206,6 +206,95 @@
             color: #ffd93d;
             animation: pulse 0.5s infinite;
         }
+
+        /* Weather Cards */
+        .weather-card {
+            background: linear-gradient(135deg, #16213e 0%, #1a1a40 100%);
+            border: 1px solid #2a2a4a;
+            border-radius: 12px;
+            padding: 18px;
+            height: 100%;
+        }
+        .weather-card .weather-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #2a2a4a;
+        }
+        .weather-card .weather-source {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #53d8fb;
+            font-weight: 600;
+        }
+        .weather-card .weather-source-sub {
+            font-size: 0.68rem;
+            color: #6c757d;
+        }
+        .weather-card .weather-temp {
+            font-size: 2.4rem;
+            font-weight: 700;
+            color: #e0e0e0;
+            line-height: 1;
+        }
+        .weather-card .weather-temp .unit {
+            font-size: 1rem;
+            color: #8892b0;
+            font-weight: 400;
+        }
+        .weather-card .weather-desc {
+            font-size: 0.85rem;
+            color: #64ffda;
+            text-transform: capitalize;
+            margin-bottom: 10px;
+        }
+        .weather-card .weather-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px 12px;
+        }
+        .weather-card .weather-item {
+            font-size: 0.75rem;
+            color: #8892b0;
+        }
+        .weather-card .weather-item span {
+            color: #e0e0e0;
+            font-weight: 500;
+        }
+        .weather-card .weather-nodata {
+            color: #6c757d;
+            font-size: 0.85rem;
+            text-align: center;
+            padding: 20px 0;
+        }
+        .forecast-box {
+            background: rgba(83,216,251,0.05);
+            border: 1px solid rgba(83,216,251,0.15);
+            border-radius: 8px;
+            padding: 10px 12px;
+            margin-top: 10px;
+            font-size: 0.78rem;
+            color: #adb5bd;
+            line-height: 1.5;
+        }
+        .forecast-box .forecast-title {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #53d8fb;
+            margin-bottom: 4px;
+            font-weight: 600;
+        }
+        .forecast-box .forecast-temps {
+            margin-top: 6px;
+            font-weight: 600;
+            color: #e0e0e0;
+        }
+        .forecast-box .forecast-temps .temp-max { color: #ff6b6b; }
+        .forecast-box .forecast-temps .temp-min { color: #53d8fb; }
     </style>
 </head>
 <body>
@@ -302,6 +391,21 @@
             </div>
         </div>
 
+        <!-- Weather -->
+        <div class="section-title"><i class="fas fa-cloud-sun me-2"></i>Clima</div>
+        <div class="row g-2 mb-3">
+            <div class="col-12 col-md-6">
+                <div class="weather-card" id="weather-owm">
+                    <div class="weather-nodata">Cargando datos OWM...</div>
+                </div>
+            </div>
+            <div class="col-12 col-md-6">
+                <div class="weather-card" id="weather-wu">
+                    <div class="weather-nodata">Cargando datos WU...</div>
+                </div>
+            </div>
+        </div>
+
         <!-- Modules -->
         <div class="section-title"><i class="fas fa-cubes me-2"></i>Modulos</div>
         <div class="row g-2 mb-3">
@@ -388,6 +492,75 @@
                 '<div class="module-detail">' + details + '</div>';
         }
 
+        function renderWeatherOWM(w) {
+            const el = document.getElementById('weather-owm');
+            const c = w.current;
+            if (!c) {
+                el.innerHTML = '<div class="weather-nodata"><i class="fas fa-cloud me-2"></i>' +
+                    (w.apiConfigured ? 'Sin datos aún' : 'API no configurada') + '</div>';
+                return;
+            }
+            let html = '<div class="weather-header">' +
+                '<div><div class="weather-source"><i class="fas fa-cloud-sun me-2"></i>OpenWeatherMap</div>' +
+                '<div class="weather-source-sub">' + (c.city || w.defaultCity || '') + '</div></div>' +
+                stateBadge(w.cacheStatus?.current ? 'active' : 'idle') +
+                '</div>';
+            html += '<div class="d-flex align-items-start gap-3">';
+            html += '<div><div class="weather-temp">' + c.temp + '<span class="unit">&deg;C</span></div>';
+            html += '<div class="weather-desc">' + (c.description || '') + '</div></div>';
+            html += '<div class="weather-grid flex-grow-1">';
+            html += '<div class="weather-item"><i class="fas fa-tint me-1"></i>Humedad: <span>' + c.humidity + '%</span></div>';
+            html += '<div class="weather-item"><i class="fas fa-wind me-1"></i>Viento: <span>' + c.windSpeed + ' km/h ' + (c.windDirText || '') + '</span></div>';
+            html += '<div class="weather-item"><i class="fas fa-compress-arrows-alt me-1"></i>Presion: <span>' + (c.pressure || '--') + ' hPa</span></div>';
+            html += '<div class="weather-item"><i class="fas fa-eye me-1"></i>Visibilidad: <span>' + (c.visibility ? (c.visibility / 1000).toFixed(0) + ' km' : '--') + '</span></div>';
+            html += '</div></div>';
+
+            // Pronóstico Contingencias
+            const p = w.pronostico;
+            if (p) {
+                html += '<div class="forecast-box">';
+                html += '<div class="forecast-title"><i class="fas fa-calendar-day me-1"></i>Pronostico del dia - Contingencias Mendoza</div>';
+                html += escapeHtml(p.texto);
+                html += '<div class="forecast-temps"><span class="temp-max"><i class="fas fa-arrow-up me-1"></i>' + p.maxima + '&deg;C</span>';
+                html += ' &nbsp; <span class="temp-min"><i class="fas fa-arrow-down me-1"></i>' + p.minima + '&deg;C</span></div>';
+                html += '</div>';
+            }
+
+            el.innerHTML = html;
+        }
+
+        function renderWeatherWU(w) {
+            const el = document.getElementById('weather-wu');
+            const c = w.current;
+            if (!c) {
+                el.innerHTML = '<div class="weather-nodata"><i class="fas fa-broadcast-tower me-2"></i>' +
+                    (w.enabled ? 'Sin datos aún' : 'Modulo deshabilitado') + '</div>';
+                return;
+            }
+            let html = '<div class="weather-header">' +
+                '<div><div class="weather-source"><i class="fas fa-broadcast-tower me-2"></i>Weather Underground</div>' +
+                '<div class="weather-source-sub">' + (c.neighborhood || '') + ' - ' + (c.stationId || w.stationId || '') + '</div></div>' +
+                stateBadge(w.cacheValid ? 'active' : 'idle') +
+                '</div>';
+            html += '<div class="d-flex align-items-start gap-3">';
+            html += '<div><div class="weather-temp">' + c.temp + '<span class="unit">&deg;C</span></div></div>';
+            html += '<div class="weather-grid flex-grow-1">';
+            html += '<div class="weather-item"><i class="fas fa-tint me-1"></i>Humedad: <span>' + c.humidity + '%</span></div>';
+            html += '<div class="weather-item"><i class="fas fa-wind me-1"></i>Viento: <span>' + c.windSpeed + ' km/h ' + (c.windDirText || '') + '</span></div>';
+            if (c.windGust > 0) {
+                html += '<div class="weather-item"><i class="fas fa-wind me-1"></i>Rafagas: <span>' + c.windGust + ' km/h</span></div>';
+            }
+            html += '<div class="weather-item"><i class="fas fa-cloud-rain me-1"></i>Precip: <span>' + (c.precipTotal || 0) + ' mm</span></div>';
+            if (c.uv > 0) {
+                html += '<div class="weather-item"><i class="fas fa-sun me-1"></i>UV: <span>' + c.uv + '</span></div>';
+            }
+            if (c.solarRadiation > 0) {
+                html += '<div class="weather-item"><i class="fas fa-solar-panel me-1"></i>Solar: <span>' + c.solarRadiation + ' W/m&sup2;</span></div>';
+            }
+            html += '</div></div>';
+            el.innerHTML = html;
+        }
+
         function updateDashboard(data) {
             // Header
             const sys = data.system || {};
@@ -419,6 +592,10 @@
             const load = sys.loadAvg || [0, 0, 0];
             document.getElementById('loadAvg').textContent = load.map(l => l.toFixed(2)).join(' / ');
             document.getElementById('nodeVersion').textContent = (sys.nodeVersion || '') + ' | ' + (sys.platform || '') + '/' + (sys.arch || '');
+
+            // Weather Cards
+            renderWeatherOWM(data.weather || {});
+            renderWeatherWU((data.modules || {}).weatherWU || {});
 
             // Radio Status LEDs
             const audio = data.audio || {};

@@ -244,12 +244,35 @@ class WeatherWU {
      * Obtener estado del modulo
      */
     getStatus() {
-        return {
+        const status = {
             enabled: this.config.enabled,
             state: this.state,
             stationId: this.config.stationId,
             cacheValid: this.isCacheValid()
         };
+
+        // Incluir datos cacheados de la estación
+        const cached = this.cache.data;
+        if (cached) {
+            const m = cached.metric || {};
+            status.current = {
+                temp: Math.round(m.temp),
+                humidity: cached.humidity,
+                windSpeed: Math.round(m.windSpeed || 0),
+                windGust: Math.round(m.windGust || 0),
+                windDir: cached.winddir,
+                windDirText: this.getWindDirection(cached.winddir),
+                pressure: m.pressure,
+                precipRate: m.precipRate,
+                precipTotal: m.precipTotal,
+                uv: cached.uv,
+                solarRadiation: cached.solarRadiation,
+                neighborhood: cached.neighborhood,
+                stationId: cached.stationID
+            };
+        }
+
+        return status;
     }
 
     /**
