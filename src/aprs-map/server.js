@@ -8,7 +8,7 @@ class APRSMapServer {
         this.controller = vx200Controller;
         this.logger = createLogger('[APRS-Map]');
         this.server = null;
-        this.port = process.env.APRS_MAP_PORT || 3000;
+        this.port = process.env.WEB_PORT || process.env.APRS_MAP_PORT || 3000;
         this.isRunning = false;
         
         // Rate limiting básico: máximo 100 requests por IP por minuto
