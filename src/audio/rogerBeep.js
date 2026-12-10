@@ -234,20 +234,8 @@ class RogerBeep {
      */
     playWavFile(filePath) {
         return new Promise((resolve, reject) => {
-            // Try paplay first (PulseAudio), fallback to aplay (ALSA)
-            const player = spawn('paplay', [filePath], {
-                stdio: ['ignore', 'ignore', 'pipe']
-            });
-
-            let stderr = '';
-
-            player.stderr.on('data', data => {
-                stderr += data.toString();
-            });
-
-            player.on('error', () => {
-                // paplay not available, try aplay
-                this.logger.debug('paplay no disponible, usando aplay');
+            const tryAplay = () => {
+                this.logger.debug('Usando aplay (ALSA) como fallback');
                 const aplayProcess = spawn('aplay', [filePath], {
                     stdio: ['ignore', 'ignore', 'pipe']
                 });
@@ -268,13 +256,31 @@ class RogerBeep {
                         reject(new Error(`aplay fallo con codigo ${code}: ${aplayStderr}`));
                     }
                 });
+            };
+
+            // Try paplay first (PulseAudio), fallback to aplay (ALSA)
+            const player = spawn('paplay', [filePath], {
+                stdio: ['ignore', 'ignore', 'pipe']
+            });
+
+            let stderr = '';
+
+            player.stderr.on('data', data => {
+                stderr += data.toString();
+            });
+
+            player.on('error', () => {
+                // paplay not available
+                tryAplay();
             });
 
             player.on('close', code => {
                 if (code === 0) {
                     resolve();
                 } else {
-                    reject(new Error(`paplay fallo con codigo ${code}: ${stderr}`));
+                    // paplay failed (PulseAudio not running), fallback to aplay
+                    this.logger.debug(`paplay fallo (${stderr.trim()}), intentando aplay`);
+                    tryAplay();
                 }
             });
         });
