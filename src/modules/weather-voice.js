@@ -543,7 +543,8 @@ class WeatherVoice {
     async speakWithHybridVoice(text, options = {}) {
         try {
             // Generar audio con sistema híbrido (Google TTS -> espeak fallback)
-            const audioFile = await this.voiceManager.generateSpeech(text, options);
+            // Usar generateLongSpeech para soportar textos > 200 chars (pronóstico)
+            const audioFile = await this.voiceManager.generateLongSpeech(text, options);
             
             // Reproducir usando HybridVoiceManager (con lógica simplex)
             await this.voiceManager.playAudio(audioFile);
