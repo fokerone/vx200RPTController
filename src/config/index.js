@@ -36,7 +36,16 @@ function getSection(section) {
 function getValue(path, defaultValue = null) {
     try {
         // Intentar con el nuevo sistema primero
-        return configService.get(path, defaultValue);
+        const value = configService.get(path);
+        if (value !== undefined) {
+            return value;
+        }
+        // Si ConfigurationService no tiene la clave, buscar en ConfigManager (config.json)
+        const fallbackValue = configManager.getValue(path);
+        if (fallbackValue !== null && fallbackValue !== undefined) {
+            return fallbackValue;
+        }
+        return defaultValue;
     } catch (error) {
         // Fallback al sistema anterior (esperado durante migración)
         console.debug(`[Config] Fallback para getValue(${path}):`, error.message);
