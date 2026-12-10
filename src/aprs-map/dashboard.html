@@ -141,6 +141,71 @@
             padding-bottom: 6px;
             border-bottom: 1px solid #2a2a4a;
         }
+
+        /* Radio Status Card */
+        .radio-card {
+            background: linear-gradient(135deg, #0d1b2a 0%, #1b2838 100%);
+            border: 1px solid #2a2a4a;
+            border-radius: 12px;
+            padding: 16px 20px;
+        }
+        .radio-led {
+            width: 18px; height: 18px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+            border: 2px solid rgba(255,255,255,0.1);
+            vertical-align: middle;
+            transition: all 0.3s;
+        }
+        .radio-led.off {
+            background: #2a2a3a;
+            box-shadow: none;
+        }
+        .radio-led.green {
+            background: #64ffda;
+            box-shadow: 0 0 10px #64ffda, 0 0 20px rgba(100,255,218,0.3);
+            animation: pulse 1.5s infinite;
+        }
+        .radio-led.red {
+            background: #ff4444;
+            box-shadow: 0 0 10px #ff4444, 0 0 20px rgba(255,68,68,0.3);
+            animation: pulse 0.8s infinite;
+        }
+        .radio-led.yellow {
+            background: #ffd93d;
+            box-shadow: 0 0 10px #ffd93d, 0 0 20px rgba(255,217,61,0.3);
+            animation: pulse 1s infinite;
+        }
+        .radio-led.blue {
+            background: #53d8fb;
+            box-shadow: 0 0 10px #53d8fb, 0 0 20px rgba(83,216,251,0.3);
+            animation: pulse 0.6s infinite;
+        }
+        .radio-label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #8892b0;
+            vertical-align: middle;
+        }
+        .radio-label.active { color: #e0e0e0; }
+        .radio-status {
+            font-size: 0.72rem;
+            color: #6c757d;
+            margin-top: 2px;
+            padding-left: 26px;
+        }
+        .dtmf-display {
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: #53d8fb;
+            letter-spacing: 3px;
+        }
+        .dtmf-display.detecting {
+            color: #ffd93d;
+            animation: pulse 0.5s infinite;
+        }
     </style>
 </head>
 <body>
@@ -167,6 +232,40 @@
             <div class="text-end">
                 <div class="uptime" id="uptime"><i class="fas fa-clock me-1"></i>---</div>
                 <div class="refresh-info">Auto-refresh 10s | <span id="lastUpdate">---</span></div>
+            </div>
+        </div>
+
+        <!-- Radio Status -->
+        <div class="radio-card mb-3">
+            <div class="row align-items-center">
+                <div class="col-6 col-md-3">
+                    <div>
+                        <span class="radio-led off" id="ledRx"></span>
+                        <span class="radio-label" id="labelRx">RX</span>
+                    </div>
+                    <div class="radio-status" id="statusRx">Inactivo</div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div>
+                        <span class="radio-led off" id="ledTx"></span>
+                        <span class="radio-label" id="labelTx">TX</span>
+                    </div>
+                    <div class="radio-status" id="statusTx">Idle</div>
+                </div>
+                <div class="col-6 col-md-3 mt-2 mt-md-0">
+                    <div>
+                        <span class="radio-led off" id="ledChannel"></span>
+                        <span class="radio-label" id="labelChannel">CANAL</span>
+                    </div>
+                    <div class="radio-status" id="statusChannel">Libre</div>
+                </div>
+                <div class="col-6 col-md-3 mt-2 mt-md-0">
+                    <div>
+                        <span class="radio-led off" id="ledDtmf"></span>
+                        <span class="radio-label" id="labelDtmf">DTMF</span>
+                    </div>
+                    <div class="radio-status"><span class="dtmf-display" id="dtmfDisplay">---</span></div>
+                </div>
             </div>
         </div>
 
@@ -321,9 +420,80 @@
             document.getElementById('loadAvg').textContent = load.map(l => l.toFixed(2)).join(' / ');
             document.getElementById('nodeVersion').textContent = (sys.nodeVersion || '') + ' | ' + (sys.platform || '') + '/' + (sys.arch || '');
 
-            // Audio
+            // Radio Status LEDs
             const audio = data.audio || {};
             const ch = data.channel || {};
+
+            // RX LED
+            const ledRx = document.getElementById('ledRx');
+            const labelRx = document.getElementById('labelRx');
+            const statusRx = document.getElementById('statusRx');
+            if (audio.isRecording) {
+                ledRx.className = 'radio-led green';
+                labelRx.className = 'radio-label active';
+                statusRx.textContent = 'Recibiendo';
+            } else {
+                ledRx.className = 'radio-led off';
+                labelRx.className = 'radio-label';
+                statusRx.textContent = audio.captureAvailable ? 'Standby' : 'Sin captura';
+            }
+
+            // TX LED
+            const ledTx = document.getElementById('ledTx');
+            const labelTx = document.getElementById('labelTx');
+            const statusTx = document.getElementById('statusTx');
+            if (ch.transmitting) {
+                ledTx.className = 'radio-led red';
+                labelTx.className = 'radio-label active';
+                statusTx.textContent = 'Transmitiendo' + (audio.audioQueueLength > 0 ? ' (cola: ' + audio.audioQueueLength + ')' : '');
+            } else {
+                ledTx.className = 'radio-led off';
+                labelTx.className = 'radio-label';
+                statusTx.textContent = 'Idle';
+            }
+
+            // Channel LED
+            const ledCh = document.getElementById('ledChannel');
+            const labelCh = document.getElementById('labelChannel');
+            const statusCh = document.getElementById('statusChannel');
+            if (ch.inputActivity) {
+                ledCh.className = 'radio-led yellow';
+                labelCh.className = 'radio-label active';
+                statusCh.textContent = 'Actividad detectada';
+            } else if (ch.transmitting) {
+                ledCh.className = 'radio-led red';
+                labelCh.className = 'radio-label active';
+                statusCh.textContent = 'Ocupado (TX)';
+            } else {
+                ledCh.className = 'radio-led off';
+                labelCh.className = 'radio-label';
+                statusCh.textContent = 'Libre';
+            }
+
+            // DTMF LED
+            const ledDtmf = document.getElementById('ledDtmf');
+            const labelDtmf = document.getElementById('labelDtmf');
+            const dtmfDisplay = document.getElementById('dtmfDisplay');
+            if (ch.dtmfBuffer) {
+                ledDtmf.className = 'radio-led blue';
+                labelDtmf.className = 'radio-label active';
+                dtmfDisplay.className = 'dtmf-display detecting';
+                dtmfDisplay.textContent = ch.dtmfBuffer;
+            } else if (ch.lastDtmfSequence) {
+                const ago = ch.lastDtmfTime ? Math.round((Date.now() - ch.lastDtmfTime) / 1000) : null;
+                const isRecent = ago !== null && ago < 30;
+                ledDtmf.className = isRecent ? 'radio-led blue' : 'radio-led off';
+                labelDtmf.className = isRecent ? 'radio-label active' : 'radio-label';
+                dtmfDisplay.className = 'dtmf-display';
+                dtmfDisplay.textContent = ch.lastDtmfSequence + (ago !== null ? ' (' + (ago < 60 ? ago + 's' : Math.round(ago / 60) + 'm') + ')' : '');
+            } else {
+                ledDtmf.className = 'radio-led off';
+                labelDtmf.className = 'radio-label';
+                dtmfDisplay.className = 'dtmf-display';
+                dtmfDisplay.textContent = ch.dtmfEnabled ? '---' : 'OFF';
+            }
+
+            //
             renderModule('mod-audio', 'microphone', 'Audio',
                 audio.isRecording ? 'active' : 'idle',
                 'RX: ' + (audio.isRecording ? '<span class="text-success">Grabando</span>' : '<span>Detenido</span>') +

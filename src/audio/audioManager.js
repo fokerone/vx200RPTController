@@ -38,6 +38,8 @@ class AudioManager extends EventEmitter {
         this.recordingStream = null;
         this.dtmfBuffer = '';
         this.dtmfTimeout = null;
+        this.lastDtmfSequence = null;
+        this.lastDtmfTime = null;
         this.recordingRetries = 0;
         this.maxRetries = 3;
         this.recordingRetryTimer = null;
@@ -306,6 +308,8 @@ class AudioManager extends EventEmitter {
         this.dtmfTimeout = setTimeout(() => {
             if (this.dtmfBuffer.length > 0) {
                 this.logger.info(`DTMF recibido: ${this.dtmfBuffer}`);
+                this.lastDtmfSequence = this.dtmfBuffer;
+                this.lastDtmfTime = Date.now();
                 this.emit('dtmf', this.dtmfBuffer);
                 this.dtmfBuffer = '';
             }
@@ -1708,7 +1712,10 @@ class AudioManager extends EventEmitter {
                 busy: isChannelBusy,
                 inputActivity: this.channelActivity.isActive,
                 transmitting: this.isProcessingAudio || this.isTransmittingNow || this.audioQueue.length > 0,
-                dtmfEnabled: this.captureAvailable
+                dtmfEnabled: this.captureAvailable,
+                dtmfBuffer: this.dtmfBuffer || null,
+                lastDtmfSequence: this.lastDtmfSequence,
+                lastDtmfTime: this.lastDtmfTime
             },
             rogerBeep: this.rogerBeep ? this.rogerBeep.getStatus() : { enabled: false }
         };
