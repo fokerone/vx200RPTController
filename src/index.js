@@ -1016,6 +1016,7 @@ class VX200Controller {
             ...health,
             system: {
                 ...health.system,
+                version: require('../package.json').version,
                 nodeVersion: process.version,
                 platform: process.platform,
                 arch: process.arch,
