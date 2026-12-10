@@ -160,7 +160,7 @@ TXTAIL ${proto.txtail}
             // Crear handlers con referencias para poder limpiarlos después
             this.processHandlers.stdout = (data) => {
                 const output = data.toString().trim();
-                if (output) {
+                if (output && !output.includes('Broken pipe')) {
                     this.logger.info('Direwolf stdout:', output);
                 }
             };
