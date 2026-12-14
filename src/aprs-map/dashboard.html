@@ -295,6 +295,55 @@
         }
         .forecast-box .forecast-temps .temp-max { color: #ff6b6b; }
         .forecast-box .forecast-temps .temp-min { color: #53d8fb; }
+
+        /* Weather Alerts */
+        .walert-card {
+            background: linear-gradient(135deg, #1a1a2e 0%, #2d1b1b 100%);
+            border: 1px solid #3a2a2a;
+            border-radius: 10px;
+            padding: 14px;
+            margin-bottom: 8px;
+            border-left: 4px solid #6c757d;
+        }
+        .walert-card.severity-extreme { border-left-color: #ff0040; background: linear-gradient(135deg, #1a1a2e 0%, #3d1020 100%); }
+        .walert-card.severity-severe { border-left-color: #ff4444; }
+        .walert-card.severity-moderate { border-left-color: #ffa500; }
+        .walert-card.severity-minor { border-left-color: #ffd93d; }
+        .walert-card .walert-title {
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: #e0e0e0;
+        }
+        .walert-card .walert-severity {
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+        .walert-card .walert-severity.sev-extreme { background: #ff0040; color: #fff; }
+        .walert-card .walert-severity.sev-severe { background: #ff4444; color: #fff; }
+        .walert-card .walert-severity.sev-moderate { background: #ffa500; color: #1a1a2e; }
+        .walert-card .walert-severity.sev-minor { background: #ffd93d; color: #1a1a2e; }
+        .walert-card .walert-severity.sev-unknown { background: #6c757d; color: #fff; }
+        .walert-card .walert-detail {
+            font-size: 0.75rem;
+            color: #8892b0;
+            margin-top: 6px;
+        }
+        .walert-card .walert-detail span { color: #adb5bd; }
+        .walert-card .walert-areas {
+            font-size: 0.72rem;
+            color: #64ffda;
+            margin-top: 4px;
+        }
+        .walerts-empty {
+            text-align: center;
+            color: #6c757d;
+            font-size: 0.85rem;
+            padding: 16px;
+        }
     </style>
 </head>
 <body>
@@ -404,6 +453,12 @@
                     <div class="weather-nodata">Cargando datos WU...</div>
                 </div>
             </div>
+        </div>
+
+        <!-- Weather Alerts -->
+        <div class="section-title"><i class="fas fa-bolt me-2"></i>Alertas Meteorologicas <span id="waCount" class="badge bg-secondary ms-2" style="font-size:0.7rem">0</span></div>
+        <div id="weatherAlertsPanel" class="mb-3">
+            <div class="walerts-empty"><i class="fas fa-check-circle me-2"></i>Sin alertas activas</div>
         </div>
 
         <!-- Modules -->
@@ -575,6 +630,55 @@
             el.innerHTML = html;
         }
 
+        function renderWeatherAlerts(wa) {
+            const panel = document.getElementById('weatherAlertsPanel');
+            const countBadge = document.getElementById('waCount');
+            const alerts = wa.alertsList || [];
+            const count = alerts.length;
+
+            countBadge.textContent = count;
+            countBadge.className = 'badge ms-2 ' + (count === 0 ? 'bg-secondary' : count >= 3 ? 'bg-danger' : 'bg-warning');
+
+            if (count === 0) {
+                const lastCheck = wa.lastCheck ? new Date(wa.lastCheck).toLocaleTimeString('es-AR') : 'Nunca';
+                const nextCheck = wa.nextCheck ? new Date(wa.nextCheck).toLocaleTimeString('es-AR') : '---';
+                panel.innerHTML = '<div class="walerts-empty"><i class="fas fa-check-circle me-2 text-success"></i>Sin alertas activas' +
+                    '<div style="font-size:0.72rem;margin-top:4px">Ultimo chequeo: ' + lastCheck + ' | Proximo: ' + nextCheck + '</div></div>';
+                return;
+            }
+
+            panel.innerHTML = alerts.map(a => {
+                const sev = (a.severity || 'unknown').toLowerCase();
+                const sevClass = 'sev-' + sev;
+                const cardClass = 'severity-' + sev;
+                const areas = (a.areas || []).join(', ');
+                const expires = a.expires ? new Date(a.expires).toLocaleString('es-AR', {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : null;
+
+                let html = '<div class="walert-card ' + cardClass + '">';
+                html += '<div class="d-flex justify-content-between align-items-center">';
+                html += '<span class="walert-title"><i class="fas fa-exclamation-triangle me-2"></i>' + escapeHtml(a.title || a.event || 'Alerta') + '</span>';
+                html += '<span class="walert-severity ' + sevClass + '">' + escapeHtml(a.severity || '?') + '</span>';
+                html += '</div>';
+                if (a.headline) {
+                    html += '<div class="walert-detail" style="margin-top:4px">' + escapeHtml(a.headline) + '</div>';
+                }
+                if (areas) {
+                    html += '<div class="walert-areas"><i class="fas fa-map-marker-alt me-1"></i>' + escapeHtml(areas) + '</div>';
+                }
+                html += '<div class="walert-detail">';
+                if (expires) {
+                    html += '<i class="fas fa-clock me-1"></i>Expira: <span>' + expires + '</span>';
+                }
+                if (a.pubDate) {
+                    const pub = new Date(a.pubDate).toLocaleString('es-AR', {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+                    html += (expires ? ' | ' : '') + 'Publicado: <span>' + pub + '</span>';
+                }
+                html += '</div>';
+                html += '</div>';
+                return html;
+            }).join('');
+        }
+
         function updateDashboard(data) {
             // Header
             const sys = data.system || {};
@@ -610,6 +714,9 @@
             // Weather Cards
             renderWeatherOWM(data.weather || {});
             renderWeatherWU((data.modules || {}).weatherWU || {});
+
+            // Weather Alerts
+            renderWeatherAlerts(data.weatherAlerts || {});
 
             // Radio Status LEDs
             const audio = data.audio || {};

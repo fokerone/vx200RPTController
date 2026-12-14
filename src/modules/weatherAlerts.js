@@ -1175,10 +1175,24 @@ class WeatherAlerts extends EventEmitter {
      * Obtener estado del módulo
      */
     getStatus() {
+        const alerts = Array.from(this.activeAlerts.values()).map(a => ({
+            id: a.id,
+            title: a.title,
+            severity: a.severity || 'Unknown',
+            event: a.event || null,
+            headline: a.headline || null,
+            areas: a.areaDescriptions || [],
+            onset: a.onset || null,
+            expires: a.expires || null,
+            pubDate: a.pubDate ? a.pubDate.toISOString() : null,
+            firstSeen: a.firstSeen || null
+        }));
+
         return {
             enabled: this.config.enabled,
             state: this.state,
             activeAlerts: this.activeAlerts.size,
+            alertsList: alerts,
             lastCheck: this.lastCheck ? new Date(this.lastCheck).toISOString() : null,
             nextCheck: this.nextCheckTime ? this.nextCheckTime.toISOString() : null,
             googleTTSAvailable: !!this.voiceManager,
