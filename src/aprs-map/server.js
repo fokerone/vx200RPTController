@@ -14,7 +14,7 @@ class APRSMapServer {
         // Rate limiting básico: máximo 100 requests por IP por minuto
         this.rateLimiter = new Map();
         this.rateLimitWindow = 60000; // 1 minuto
-        this.rateLimitMax = 100;
+        this.rateLimitMax = 300;
 
         // Timer para limpiar rate limiter (guardar referencia para cleanup)
         this.rateLimiterCleanupTimer = null;
@@ -294,7 +294,10 @@ class APRSMapServer {
         
         // Verificar si excede el límite
         if (clientData.count >= this.rateLimitMax) {
-            this.logger.warn(`Rate limit exceeded for IP: ${clientIP}`);
+            if (!clientData.warned) {
+                this.logger.warn(`Rate limit exceeded for IP: ${clientIP} (${clientData.count} req/${this.rateLimitWindow / 1000}s)`);
+                clientData.warned = true;
+            }
             res.writeHead(429, { 
                 'Content-Type': 'application/json',
                 'Retry-After': Math.ceil((clientData.resetTime - now) / 1000)
