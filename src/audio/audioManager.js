@@ -820,6 +820,34 @@ class AudioManager extends EventEmitter {
                     if (code === 0) {
                         this.logger.debug(`${player} completado exitosamente`);
                         resolve();
+                    } else if (isMP3) {
+                        // mpg123 falló, convertir MP3 a WAV con ffmpeg y reproducir con aplay
+                        this.logger.warn(`mpg123 falló (código ${code}), convirtiendo a WAV con ffmpeg...`);
+                        const wavFile = filePath.replace(/\.mp3$/i, '_converted.wav');
+                        const ffmpeg = spawn('ffmpeg', ['-y', '-i', filePath, '-ar', '48000', '-ac', '1', '-acodec', 'pcm_s16le', wavFile], { stdio: ['ignore', 'ignore', 'pipe'] });
+                        ffmpeg.on('close', (ffCode) => {
+                            if (ffCode === 0 && fs.existsSync(wavFile)) {
+                                this.logger.info('Reproduciendo WAV convertido con aplay...');
+                                const aplay = spawn('aplay', ['-q', wavFile]);
+                                aplay.on('close', (aCode) => {
+                                    try { fs.unlinkSync(wavFile); } catch (e) { /* ignore */ }
+                                    if (aCode === 0) {
+                                        resolve();
+                                    } else {
+                                        reject(new Error(`aplay falló con código ${aCode} (tras conversión ffmpeg)`));
+                                    }
+                                });
+                                aplay.on('error', (e) => {
+                                    try { fs.unlinkSync(wavFile); } catch (err) { /* ignore */ }
+                                    reject(e);
+                                });
+                            } else {
+                                reject(new Error(`ffmpeg conversión falló (código ${ffCode})`));
+                            }
+                        });
+                        ffmpeg.on('error', (e) => {
+                            reject(new Error(`ffmpeg no disponible: ${e.message}`));
+                        });
                     } else {
                         let errorMsg = `${player} falló con código ${code}`;
                         if (stderr.trim()) {
