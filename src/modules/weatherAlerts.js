@@ -645,14 +645,25 @@ class WeatherAlerts extends EventEmitter {
             return message;
 
         } else {
-            let message = `Atención, ${alerts.length} alertas meteorológicas. `;
-            const parts = alerts.map(alert => {
+            // Agrupar alertas por fenómeno+área para no repetir
+            const grouped = new Map();
+            for (const alert of alerts) {
                 const phenomenon = this.extractPhenomenon(alert);
                 const area = alert.polygons ?
                     this.identifyMendozaAreas(alert.polygons) : 'Mendoza';
-                return `${phenomenon} en ${area}`;
+                const key = `${phenomenon} en ${area}`;
+                if (!grouped.has(key)) {
+                    grouped.set(key, { text: key, expires: alert.expires });
+                }
+            }
+
+            const uniqueParts = Array.from(grouped.values());
+            let message = `Atención, alerta meteorológica. `;
+            const texts = uniqueParts.map(p => {
+                const timeInfo = this.buildShortTimeInfo(p.expires);
+                return timeInfo ? `${p.text}, ${timeInfo}` : p.text;
             });
-            message += parts.join('. ') + '.';
+            message += texts.join('. ') + '.';
             return message;
         }
     }
